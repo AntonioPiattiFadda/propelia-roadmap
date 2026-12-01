@@ -68,6 +68,8 @@ type RenglonProps = {
   hoy: string
   /** Con el filtro «Tareas» puesto, la tarea reemplaza a teléfono y última actividad. */
   modoTareas: boolean
+  /** En el Dashboard, el lead con alguna tarea vencida: la fila entera va en rojo (1/12/2026, por pedido). */
+  vencida?: boolean
   /** El último lead en el que se entró: se resalta apenas, para retomar desde ahí. */
   ultimo: boolean
   /** La estrella de «importante»: solo para quien puede marcar (SUPERADMIN). Sin ella, ni la columna. */
@@ -140,7 +142,7 @@ function clicDelRenglon(e: React.MouseEvent<HTMLElement>): boolean {
   return e.currentTarget.contains(target) && !target.closest('[data-row-actions]')
 }
 
-function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, ultimo, estrella }: RenglonProps) {
+function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, vencida, ultimo, estrella }: RenglonProps) {
   return (
     <tr
       data-lead-id={lead.id}
@@ -150,7 +152,7 @@ function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion
         else onAbrir(lead.id)
       }}
       className={cn('cursor-pointer transition-colors [border-bottom:1px_solid_var(--line-soft)] hover:bg-secondary/40',
-        ultimo && 'bg-primary/5')}
+        ultimo && 'bg-primary/5', vencida && 'bg-(--danger-soft) hover:bg-(--danger-soft)')}
     >
       <td className={cn(seleccion ? 'px-3.5 py-[11px]' : 'p-0')} data-row-actions>
         {seleccion ? (
@@ -158,7 +160,7 @@ function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion
         ) : (
           // El riel de siempre, en el color de la marca para el último lead abierto.
           <span aria-hidden className="block h-[44px] w-[4px] rounded-r-[3px]"
-            style={{ background: ultimo ? RIEL_ULTIMO : 'var(--line-soft)' }} />
+            style={{ background: vencida ? 'var(--danger)' : ultimo ? RIEL_ULTIMO : 'var(--line-soft)' }} />
         )}
       </td>
       {estrella && <td className="w-[36px] py-[11px] pl-1.5 pr-0" data-row-actions>{estrella}</td>}
@@ -200,7 +202,7 @@ function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion
 
 /** El mismo renglón en el teléfono: empresa arriba, etapa abajo (con «Tareas», además
  *  la próxima tarea y cuándo vence). */
-function LeadCard({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, ultimo, estrella }: RenglonProps) {
+function LeadCard({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, vencida, ultimo, estrella }: RenglonProps) {
   return (
     <div
       role="button"
@@ -214,8 +216,9 @@ function LeadCard({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccio
       // Solo el Enter de la tarjeta misma: el de un botón interno (el menú de acciones) burbujea hasta acá.
       onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget && !seleccion) onAbrir(lead.id) }}
       className={cn('flex flex-col gap-2 px-3 py-3 [border-bottom:1px_solid_var(--line-soft)]',
-        ultimo ? 'bg-primary/5' : 'bg-card')}
-      style={ultimo ? { boxShadow: `inset 3px 0 0 ${RIEL_ULTIMO}` } : undefined}
+        vencida ? 'bg-(--danger-soft)' : ultimo ? 'bg-primary/5' : 'bg-card')}
+      style={vencida ? { boxShadow: 'inset 3px 0 0 var(--danger)' }
+        : ultimo ? { boxShadow: `inset 3px 0 0 ${RIEL_ULTIMO}` } : undefined}
     >
       <div className="flex items-center gap-2.5">
         {seleccion && (
@@ -420,11 +423,12 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
     proxima: proximas.get(lead.id),
     hoy,
     modoTareas: filtros.conTareas,
+    vencida: resumen && overdueLeadIds.has(lead.id),
     ultimo: lead.id === ultimoLeadId,
     estrella: puedeMarcar ? <EstrellaImportante lead={lead} /> : undefined,
   })
   const fichaDe = (lead: CrmLeadRow): FichaProps => {
-    const { etapa: _etapa, proxima: _proxima, hoy: _hoy, modoTareas: _modo, ultimo: _ultimo, estrella: _estrella, ...resto } = propsDe(lead)
+    const { etapa: _etapa, proxima: _proxima, hoy: _hoy, modoTareas: _modo, vencida: _vencida, ultimo: _ultimo, estrella: _estrella, ...resto } = propsDe(lead)
     return {
       ...resto,
       pendientes: proximas.get(lead.id)?.pendientes ?? 0,

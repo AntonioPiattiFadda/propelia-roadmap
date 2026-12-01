@@ -1287,6 +1287,9 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
   la lista. Decidido, se escribe en la URL (`fijarResumenEnLaUrl`): abrir un lead desde el resumen o
   limpiar filtros no cambian de vista solos. Se alterna con **un solo botón en el mismo lugar de la
   cabecera**: «Ver lista de leads» en el Dashboard, «Dashboard» en la lista (solo SUPERADMIN, sin «Ver como»). Un SDR (y «Ver como») ve la lista como siempre, aunque ponga `?resumen=1`.
+  **En el Dashboard, el lead con alguna tarea vencida va con la fila entera en rojo** (1/12/2026,
+  por pedido): fondo `--danger-soft` y riel `--danger`, en la tabla y en la tarjeta del teléfono
+  (`vencida` de `RenglonProps`, sale de `overdueLeadIds`: las de todos, la de hoy no cuenta).
 - **Leads de prueba** (5/11/2026, por pedido; migración `20261105173247_crm_leads_de_prueba`, que
   **la aplica Antonio**): `crm_leads.solo_para` (uuid de `users`, null = normal). Con alguien puesto,
   el lead lo ve y lo toca solo esa persona, SUPERADMIN incluidos: policy restrictiva
