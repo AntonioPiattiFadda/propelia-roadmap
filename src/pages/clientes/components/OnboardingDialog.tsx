@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ExternalLink, Eye, MessageCircle, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -38,20 +38,47 @@ export function OnboardingDialog({ datos, lleva, yo, onCerrar }: {
 }
 
 function Cuerpo({ datos, lleva, yo, onCerrar }: { datos: DatosDelAlta; lleva: Usuario | undefined; yo: Usuario; onCerrar: () => void }) {
-  const hechas = new Set(datos.o.tareas.map(t => t.task_id))
-  const actual = pasoActual(hechas)
-  // Un paso, o 'hitos': lo que ve el cliente en crm.propelia.es/onboarding.
-  const [abierto, setAbierto] = useState<number | 'hitos'>(actual ?? 0)
-  const asignar = useAsignarOnboarding()
-  const completar = useCompletarOnboarding()
-  const paso = abierto === 'hitos' ? null : PASOS[abierto]
-  // El chat vacío con el responsable; sin número válido no hay botón.
-  const whatsapp = datos.telefono ? enlaceDeWhatsapp(datos.telefono, '', { web: !esMovil() }) : null
-
   return (
     <>
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-(--line) bg-(--surface-2) px-5 py-3">
-        <h2 className="text-[17px] font-semibold">{datos.inmobiliaria}</h2>
+      <CabeceraDelOnboarding datos={datos} lleva={lleva} yo={yo}>
+        <Button size="sm" variant="outline" asChild>
+          <Link to={enlaceAlCrm({ lead: datos.o.lead.id })} target="_blank"><ExternalLink className="size-4" /> Lead en el CRM</Link>
+        </Button>
+        <CompletarOnboarding datos={datos} onCompletado={onCerrar} />
+        <Button size="icon" variant="ghost" className="size-8" aria-label="Cerrar" onClick={onCerrar}><X className="size-4" /></Button>
+      </CabeceraDelOnboarding>
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_300px] max-lg:grid-cols-1 max-lg:grid-rows-[minmax(0,1fr)_260px]">
+        <PasosDelOnboarding datos={datos} />
+        <div className="flex min-h-0 flex-col">
+          <ComentariosDelLead leadId={datos.o.lead.id} />
+        </div>
+      </div>
+    </>
+  )
+}
+
+/** «Marcar completo», solo cuando los pasos abiertos están hechos. */
+export function CompletarOnboarding({ datos, onCompletado }: { datos: DatosDelAlta; onCompletado?: () => void }) {
+  const completar = useCompletarOnboarding()
+  if (!listoParaCompletar(new Set(datos.o.tareas.map(t => t.task_id)))) return null
+  return (
+    <Button size="sm" disabled={completar.isPending} onClick={() => completar.mutate(datos.o.id, { onSuccess: onCompletado })}>
+      <Check className="size-4" /> Marcar completo
+    </Button>
+  )
+}
+
+/* La cabecera del alta: responsable, org, cuándo firmó y quién la lleva. Las acciones de la derecha
+   las pone quien la usa: el dialog de /clientes y la pestaña «Periodo de prueba» del lead. */
+export function CabeceraDelOnboarding({ datos, lleva, yo, compacta, children }: {
+  datos: DatosDelAlta; lleva: Usuario | undefined; yo: Usuario; compacta?: boolean; children?: ReactNode
+}) {
+  const asignar = useAsignarOnboarding()
+  // El chat vacío con el responsable; sin número válido no hay botón.
+  const whatsapp = datos.telefono ? enlaceDeWhatsapp(datos.telefono, '', { web: !esMovil() }) : null
+  return (
+      <header className={cn('flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-(--line) bg-(--surface-2)', compacta ? 'px-4 py-2' : 'px-5 py-3')}>
+        {!compacta && <h2 className="text-[17px] font-semibold">{datos.inmobiliaria}</h2>}
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-(--fg-2)">
           <span>Responsable <b className="text-foreground">{datos.nombreResponsable || '—'}</b>{datos.telefono && ` · ${datos.telefono}`}
             {whatsapp && (
@@ -72,18 +99,23 @@ function Cuerpo({ datos, lleva, yo, onCerrar }: { datos: DatosDelAlta; lleva: Us
         </div>
         <div className="ml-auto flex items-center gap-2">
           {PUENTE_SIMULADO && <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-(--fg-2)" title="El puente con Propelia todavía no está deployado: nada se crea allá.">Puente simulado</span>}
-          <Button size="sm" variant="outline" asChild>
-            <Link to={enlaceAlCrm({ lead: datos.o.lead.id })} target="_blank"><ExternalLink className="size-4" /> Lead en el CRM</Link>
-          </Button>
-          {listoParaCompletar(hechas) && (
-            <Button size="sm" disabled={completar.isPending} onClick={() => completar.mutate(datos.o.id, { onSuccess: onCerrar })}>
-              <Check className="size-4" /> Marcar completo
-            </Button>
-          )}
-          <Button size="icon" variant="ghost" className="size-8" aria-label="Cerrar" onClick={onCerrar}><X className="size-4" /></Button>
+          {children}
         </div>
       </header>
-      <div className="grid min-h-0 flex-1 grid-cols-[220px_minmax(0,1fr)_300px] max-lg:grid-cols-[220px_minmax(0,1fr)] max-lg:grid-rows-[minmax(0,1fr)_260px] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)_240px]">
+  )
+}
+
+/* Los pasos a la izquierda y el abierto a la derecha. Los de «Próximamente» se ven pero no se
+   abren. Arranca en el paso actual. */
+export function PasosDelOnboarding({ datos }: { datos: DatosDelAlta }) {
+  const hechas = new Set(datos.o.tareas.map(t => t.task_id))
+  const actual = pasoActual(hechas)
+  // Un paso, o 'hitos': lo que ve el cliente en crm.propelia.es/onboarding.
+  const [abierto, setAbierto] = useState<number | 'hitos'>(actual ?? 0)
+  const paso = abierto === 'hitos' ? null : PASOS[abierto]
+
+  return (
+      <div className="grid min-h-0 grid-cols-[220px_minmax(0,1fr)] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)]">
         <ol className="flex flex-col gap-0.5 overflow-y-auto border-r border-(--line) p-2 max-md:flex-row max-md:overflow-x-auto max-md:border-r-0 max-md:border-b">
           {PASOS.map((p, i) => {
             const hecho = !p.proximamente && pasoHecho(p, hechas)
@@ -132,10 +164,6 @@ function Cuerpo({ datos, lleva, yo, onCerrar }: { datos: DatosDelAlta; lleva: Us
           )}
           </>)}
         </section>
-        <div className="flex min-h-0 flex-col max-lg:col-span-2 max-md:col-span-1">
-          <ComentariosDelLead leadId={datos.o.lead.id} />
-        </div>
       </div>
-    </>
   )
 }

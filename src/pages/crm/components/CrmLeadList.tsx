@@ -344,8 +344,11 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
   // un ref; con la misma entrada da lo mismo, así que pintar dos veces no la corre.
   const claveFiltros = claveDeFiltros(searchParams)
   const fotoDeLista = useRef<FotoDeLista | null>(null)
+  // Sin orden elegido: con «Tareas», por la próxima tarea; en el Dashboard, por estado (30/11/2026,
+  // por pedido); si no, como llegan.
+  const ordenVigente = filtros.orden ?? (filtros.conTareas ? 'tarea' : resumen ? 'estado' : null)
   const visibles = useMemo(() => {
-    const orden = filtros.orden ?? (filtros.conTareas ? 'tarea' : null)
+    const orden = ordenVigente
     const ordenar = (leads: CrmLeadRow[]) => {
       if (orden === 'estado') return ordenarPorEstado(leads, proximas, l => etapaDelLead(l, cat.etapasPorId))
       if (orden === 'actividad') return ordenarPorUltimaActividad(leads)
@@ -355,7 +358,7 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
     const fijada = fijarLista(fotoDeLista.current, claveFiltros, leadsQ.data ?? SIN_LEADS, filterLeads(deCarteras, filtros, ctx), ordenar)
     fotoDeLista.current = fijada.foto
     return fijada.leads
-  }, [deCarteras, filtros, ctx, proximas, cat.etapasPorId, claveFiltros, leadsQ.data])
+  }, [deCarteras, filtros, ctx, proximas, cat.etapasPorId, claveFiltros, leadsQ.data, ordenVigente])
   // Solo SUPERADMIN ve (y toca) la columna de la estrella: un SDR no sabe ni que existe.
   const puedeMarcar = puedeMarcarImportante(agentes.yo)
   const headersBase = filtros.conTareas ? HEADERS_TAREAS : HEADERS
@@ -664,7 +667,7 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
                     // El mismo `orden` que el chip «Ordenar» de los filtros: dos puertas, un solo dato.
                     (() => {
                       const orden = ORDEN_DE_CABECERA[h]
-                      const activo = (filtros.orden ?? (filtros.conTareas ? 'tarea' : null)) === orden
+                      const activo = ordenVigente === orden
                       return (
                         <button
                           type="button"

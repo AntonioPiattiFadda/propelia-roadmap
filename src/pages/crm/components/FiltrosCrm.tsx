@@ -93,7 +93,7 @@ export function FiltrosCrm({ filtros, dashboard, conCarteras = false, contadores
     || filtros.overdueOnly || filtros.conTareas || filtros.paraRecontactar || filtros.pendienteAgendar || filtros.paraHoy || filtros.orden !== null
     || filtros.objetivo !== null
   const columnas = vista === 'columnas'
-  const ordenVigente = filtros.orden ?? (filtros.conTareas ? 'tarea' : null)
+  const ordenVigente = filtros.orden ?? (filtros.conTareas ? 'tarea' : dashboard?.activo ? 'estado' : null)
   const primerContacto = etapasDePrimerContacto(etapas)
   const porContactar = esSoloEstas(filtros.stageFilter, primerContacto)
   const porContactarCount = primerContacto.reduce((n, id) => n + contadores.stageCount(id), 0)

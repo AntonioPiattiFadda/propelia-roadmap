@@ -336,7 +336,8 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
 - **`crm_leads.lead_type`** (`LEAD` / `ONBOARDING` / `CLIENT`) dice qué es el lead, aparte de la
   etapa. Un lead pasa a `ONBOARDING` **solo**, cuando el comercial lo mueve a una etapa con
   `starts_onboarding` (columna «Onboarding» de la configuración del funnel; desde el 27/10/2026,
-  por pedido, marcadas «En prueba mes gratis», «Contratado 1er mes» y «Contratado», desde la pantalla): el trigger `crm_leads_lead_type` lo pasa y `crm_leads_crear_onboarding` le crea su
+  por pedido, marcadas «En prueba mes gratis» —desde el 30/11/2026 «Semana demo», migración
+  `20261130114525_crm_etapa_semana_demo`, por pedido—, «Contratado 1er mes» y «Contratado», desde la pantalla): el trigger `crm_leads_lead_type` lo pasa y `crm_leads_crear_onboarding` le crea su
   `client_onboardings` con el responsable del cliente del CRM. **Marcar una etapa «Onboarding» también
   pasa los leads que ya estaban en ella** (trigger `crm_funnel_stages_arranca_onboarding`, migración
   `20261027152708_onboarding_etapa_marcada_arrastra_leads`, que **la aplica Antonio**): antes solo
@@ -347,7 +348,16 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
 - **En el CRM, un lead en `ONBOARDING` se edita como cualquiera** (24/11/2026, por pedido; del
   13/11 a ese día fue de solo lectura): etapa, contactos, tareas, actividad y demo, con la regla de
   la cartera (`puedeEditarLead`, `lib/permisos.ts`). El dialog solo lleva el cartel «Este lead está
-  en onboarding» (con «Ver el alta» a `/clientes?lead=` para un SUPERADMIN).
+  en onboarding» (con «Ver el alta», que abre la pestaña de abajo, para un SUPERADMIN).
+  **El alta se lleva también desde el lead** (30/11/2026, por pedido): cuarta pestaña «Periodo de
+  prueba», al lado de «Demo», con lo mismo que el dialog de /clientes (pasos, tareas, crear e
+  importar usuarios, cuentas, «Tomar», «Marcar completo»): `PeriodoDePrueba`, que reusa
+  `CabeceraDelOnboarding` y `PasosDelOnboarding` de `OnboardingDialog`. Sin los comentarios (ya
+  están en la Actividad). Solo SUPERADMIN y con el lead en `ONBOARDING` (`conPeriodo` en
+  `LeadDialog`); /clientes sigue igual. Sin migración. **Ese mismo día (por pedido) la pestaña
+  no muestra la lista de pasos ni «Lo que ve el cliente»**: debajo de la cabecera («Tomar», «Marcar
+  completo») van solo los accesos, las tareas del paso «Contacto y cuentas» («Dar de alta» y mandar
+  los accesos por mail) y las cuentas creadas. En /clientes se sigue viendo todo.
 - **La página** (solo SUPERADMIN: `NAV` y gate adentro, como Demos) lista los `ONBOARDING` y abre
   cada alta en un dialog con `?lead=<id>`. Ocho pasos (`lib/pasos.ts`, en el código como en el
   producto; en la base solo las tareas hechas); **los pasos 5 a 8 están en «Próximamente»** y no
