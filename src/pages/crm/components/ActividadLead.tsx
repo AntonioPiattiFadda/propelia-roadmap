@@ -39,6 +39,7 @@ import { actualizarComentario, cancelarReunion, crearComentario, crearTarea, mar
 import type { CrmLeadRow, CrmMeeting, CrmStage, LeadDetalle } from '../types'
 import { CancelarDemoDialog } from './CancelarDemoDialog'
 import { GuionDeDemo } from './GuionDeDemo'
+import { PeriodoDePrueba } from '@/pages/clientes/components/PeriodoDePrueba'
 import { InmobiliariaDelLead } from './InmobiliariaDelLead'
 import { DescartarLeadDialog } from './DescartarLeadDialog'
 import { CualificaLeadDialog } from './CualificaLeadDialog'
@@ -251,16 +252,21 @@ function EditarActividad({ item, onCerrar, onGuardar }: {
    estado en `CuerpoDelLead`: al cambiar de lead se vuelve a la actividad sola (el cuerpo del dialog
    va con key = lead). Las otras NO desmontan la actividad, la esconden: lo que se estaba escribiendo
    en el compositor sigue ahí al volver. */
-export type PestanaDelLead = 'actividad' | 'inmobiliaria' | 'demo'
+export type PestanaDelLead = 'actividad' | 'inmobiliaria' | 'demo' | 'periodo'
 
-export function PestanasDelLead({ lead, pestana, onCambiar }: {
+/* «Periodo de prueba» (30/11/2026, por pedido): el alta de /clientes dentro del lead. Solo la
+   dibuja quien pasa `conPeriodo` (SUPERADMIN con el lead en onboarding). */
+export function PestanasDelLead({ lead, pestana, conPeriodo, onCambiar }: {
   lead: CrmLeadRow
   pestana: PestanaDelLead
+  conPeriodo?: boolean
   onCambiar: (p: PestanaDelLead) => void
 }) {
+  const pestanas: [PestanaDelLead, string][] = [['actividad', 'Actividad'], ['inmobiliaria', nombreDelLead(lead.client)], ['demo', 'Demo']]
+  if (conPeriodo) pestanas.push(['periodo', 'Periodo de prueba'])
   return (
-    <div role="tablist" aria-label="Actividad, inmobiliaria y demo" className="flex h-9 min-w-0 items-stretch gap-5 max-md:gap-4">
-      {([['actividad', 'Actividad'], ['inmobiliaria', nombreDelLead(lead.client)], ['demo', 'Demo']] as const).map(([id, label]) => {
+    <div role="tablist" aria-label="Pestañas del lead" className="flex h-9 min-w-0 items-stretch gap-5 max-md:gap-4">
+      {pestanas.map(([id, label]) => {
         const on = pestana === id
         return (
           <button key={id} type="button" role="tab" id={`pestana-${id}`} aria-selected={on} aria-controls={`panel-${id}`}
@@ -675,6 +681,12 @@ export function ActividadLead({ lead, detalle, cargando, puedeEscribir, pestana,
       {pestana === 'demo' && (
         <div role="tabpanel" id="panel-demo" aria-labelledby="pestana-demo" className="flex min-h-0 flex-1 flex-col">
           <GuionDeDemo leadId={lead.id} puedeEscribir={puedeEscribir} />
+        </div>
+      )}
+
+      {pestana === 'periodo' && (
+        <div role="tabpanel" id="panel-periodo" aria-labelledby="pestana-periodo" className="flex min-h-0 flex-1 flex-col">
+          <PeriodoDePrueba leadId={lead.id} />
         </div>
       )}
 

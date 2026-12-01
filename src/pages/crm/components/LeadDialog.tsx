@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { Link } from 'react-router-dom'
 import { Building2, Check, ChevronDown, ChevronUp, Copy, Link2, Lock, Mail, NotebookPen, Pencil, Phone, Pin, TriangleAlert, User, UserPlus, X } from 'lucide-react'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -198,7 +197,7 @@ const TELEFONO = cn(
  *  de registrar una actividad. `null` = se puede salir sin preguntar. */
 type SalidaSinTarea = { etapa: string; agendar: () => void } | null
 
-function CuerpoDelLead({ lead, indice, total, hayAnterior, haySiguiente, pestana, setPestana, onPaso, onStartReassign, salidaSinTarea }: {
+function CuerpoDelLead({ lead, indice, total, hayAnterior, haySiguiente, pestana: pestanaElegida, setPestana, onPaso, onStartReassign, salidaSinTarea }: {
   lead: CrmLeadRow
   salidaSinTarea: MutableRefObject<SalidaSinTarea>
   indice: number
@@ -230,6 +229,10 @@ function CuerpoDelLead({ lead, indice, total, hayAnterior, haySiguiente, pestana
   const actualizarCliente = useActualizarCliente()
   /* En onboarding el lead se edita igual (24/11/2026, por pedido); el cartel solo lo avisa. */
   const onboarding = enOnboarding(lead)
+  /* «Periodo de prueba» (30/11/2026): el alta de /clientes, solo SUPERADMIN y con el lead en
+     onboarding. Pasar a un lead que no la tiene desde esa pestaña muestra la actividad. */
+  const conPeriodo = esSuperadmin && onboarding
+  const pestana: PestanaDelLead = pestanaElegida === 'periodo' && !conPeriodo ? 'actividad' : pestanaElegida
   const escribe = puedeEditarLead(lead)
   const escribeTareas = puedeEscribir(lead.assigned_to)
 
@@ -810,7 +813,7 @@ function CuerpoDelLead({ lead, indice, total, hayAnterior, haySiguiente, pestana
             {indice !== -1 && <span className="ml-1 text-[12.5px] font-semibold tabular-nums text-(--fg-2) max-md:hidden">{indice + 1} de {total}</span>}
           </div>
         </div>
-        <PestanasDelLead lead={lead} pestana={pestana} onCambiar={setPestana} />
+        <PestanasDelLead lead={lead} pestana={pestana} conPeriodo={conPeriodo} onCambiar={setPestana} />
         <div className="flex min-w-0 flex-1 basis-0 items-center justify-end gap-2">
           {/* El enlace para compartir (16/11/2026, por pedido): solo `?lead=`, sin los filtros, el
               orden ni el «Ver como» de quien lo copia. Abre este lead a quien lo vea por la RLS. */}
@@ -847,12 +850,12 @@ function CuerpoDelLead({ lead, indice, total, hayAnterior, haySiguiente, pestana
           className="ui-scale max-md:[zoom:1] flex shrink-0 items-center gap-2 bg-warning-soft px-4 py-2 text-[13px] text-warning [border-bottom:1px_solid_var(--line)] max-md:px-2">
           <Lock size={14} aria-hidden className="shrink-0" />
           <span className="min-w-0 flex-1">
-            <strong className="font-semibold">Este lead está en onboarding</strong>: el alta se lleva desde Clientes.
+            <strong className="font-semibold">Este lead está en onboarding</strong>: el alta se lleva desde «Periodo de prueba».
           </span>
-          {esSuperadmin && (
-            <Link to={`/clientes?lead=${lead.id}`} className="shrink-0 font-semibold underline-offset-2 hover:underline">
+          {conPeriodo && pestana !== 'periodo' && (
+            <button type="button" onClick={() => setPestana('periodo')} className="shrink-0 cursor-pointer font-semibold underline-offset-2 hover:underline">
               Ver el alta
-            </Link>
+            </button>
           )}
         </div>
       )}
