@@ -1290,6 +1290,15 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
   **En el Dashboard, el lead con alguna tarea vencida va con la fila entera en rojo** (1/12/2026,
   por pedido): fondo `--danger-soft` y riel `--danger`, en la tabla y en la tarjeta del teléfono
   (`vencida` de `RenglonProps`, sale de `overdueLeadIds`: las de todos, la de hoy no cuenta).
+  **Y lleva la columna «Gestión»** (1/12/2026, por pedido, para obligar a entrar todos los días):
+  cada lead arranca el día en «Pendiente» (ámbar) y pasa a «Gestionado» (verde) cuando **cualquier**
+  SUPERADMIN lo abre ese día, desde donde sea (`LeadDialog`, un intento por lead y día). **Sin
+  migración**: una fila de `roadmap_notas` por día, `crm-gestion-dashboard-YYYY-MM-DD`, con
+  `{ [leadId]: { por, at } }` (`lib/gestionDiaria.ts`, `useGestionDiaria`); el día nuevo es otra fila,
+  así que vuelve a «Pendiente» solo. El día es el del navegador (`localTodayIso`), como el resto de la
+  lista. Se relee la fila antes de escribir y la lista la vuelve a leer cada minuto; dos SUPERADMIN
+  abriendo leads en el mismo instante pueden pisarse una marca. Solo del front: la fila la escribe
+  cualquier `es_usuario()`.
 - **Leads de prueba** (5/11/2026, por pedido; migración `20261105173247_crm_leads_de_prueba`, que
   **la aplica Antonio**): `crm_leads.solo_para` (uuid de `users`, null = normal). Con alguien puesto,
   el lead lo ve y lo toca solo esa persona, SUPERADMIN incluidos: policy restrictiva

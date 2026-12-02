@@ -42,4 +42,6 @@ export const CRM_KEYS = {
   metaSdr: ['crm', 'meta-sdr'] as const,
   /** Los commits de llamadas contestadas y demos por persona y día (fila `crm-commits` de `roadmap_notas`). */
   commits: ['crm', 'commits'] as const,
+  /** Qué leads del Dashboard gestionó un SUPERADMIN ese día (fila `crm-gestion-dashboard-<día>`). */
+  gestion: (dia: string) => ['crm', 'gestion', dia] as const,
 }

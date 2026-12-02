@@ -21,7 +21,9 @@ import { useActualizarCliente, useActualizarLead } from '../hooks/useLeadMutacio
 import {
   contactosConDecisor, copiasDelTelefonoDeIdealista, esTelefonoDeIdealista, esTelefonoDeOficina, ETIQUETA_OFICINA, inicialesDe,
  decisoresQueSeMarcaron, casilleroParaReusar, emailsParecidos, nombreDelLead, telefonosDelCliente, type CampoDecisor, type ClientData } from '../lib/clientData'
-import { toIsoDate } from '@/lib/calendarDate'
+import { localTodayIso, toIsoDate } from '@/lib/calendarDate'
+import { useGestionDelDia, useMarcarGestionado } from '../hooks/useGestionDiaria'
+import { estaGestionado } from '../lib/gestionDiaria'
 import { decisorContactado } from '../lib/actividad'
 import { etapaDelLead } from '../lib/effectiveStage'
 import { enOnboarding } from '../lib/permisos'
@@ -210,8 +212,23 @@ function CuerpoDelLead({ lead, indice, total, hayAnterior, haySiguiente, pestana
   onStartReassign?: (leadId: string) => void
 }) {
   const { etapasPorId, etapasActivas, descartada } = useCrmCatalogos()
-  const { puedeEscribir, puedeEditarLead, esSuperadmin } = useCarteras()
+  const { puedeEscribir, puedeEditarLead, esSuperadmin, myId } = useCarteras()
   const detalleQ = useLeadDetalle(lead.id)
+  /* Un SUPERADMIN que abre el lead lo deja «Gestionado» hoy en el Dashboard (1/12/2026, por pedido). */
+  const hoyGestion = localTodayIso()
+  const gestionQ = useGestionDelDia(hoyGestion, esSuperadmin)
+  const marcarGestionado = useMarcarGestionado()
+  const yaGestionado = estaGestionado(gestionQ.data, lead.id)
+  // Un intento por lead y día: si falla, se vuelve atrás y no se reintenta en bucle.
+  const intentados = useRef(new Set<string>())
+  useEffect(() => {
+    if (!esSuperadmin || !myId || !gestionQ.isSuccess || yaGestionado) return
+    const clave = `${hoyGestion}:${lead.id}`
+    if (intentados.current.has(clave)) return
+    intentados.current.add(clave)
+    marcarGestionado.mutate({ dia: hoyGestion, leadId: lead.id, por: myId })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [esSuperadmin, myId, gestionQ.isSuccess, yaGestionado, lead.id, hoyGestion])
   const decisor = detalleQ.data ? decisorContactado(detalleQ.data.comments) : null
   /* Descartado se ofrece, pero elegirlo abre el diálogo del motivo en vez de mover el lead (cancelar
      lo deja donde estaba: el select es controlado). Las otras fuera del funnel no se eligen; si el

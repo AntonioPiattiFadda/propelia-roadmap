@@ -46,6 +46,8 @@ import { LeadRowActions } from './LeadRowActions'
 import { EstrellaImportante } from './EstrellaImportante'
 import { ReassignLeadsDialog } from './ReassignLeadsDialog'
 import { AgendaPlegable } from './ResumenCrm'
+import { useGestionDelDia } from '../hooks/useGestionDiaria'
+import { estaGestionado } from '../lib/gestionDiaria'
 import { StageBadge } from './leadCells'
 
 const SIN_TAREAS: CrmTask[] = []
@@ -70,6 +72,8 @@ type RenglonProps = {
   modoTareas: boolean
   /** En el Dashboard, el lead con alguna tarea vencida: la fila entera va en rojo (1/12/2026, por pedido). */
   vencida?: boolean
+  /** En el Dashboard: si un SUPERADMIN abrió el lead hoy. Sin él (fuera del Dashboard), no hay columna. */
+  gestion?: 'pendiente' | 'gestionado'
   /** El último lead en el que se entró: se resalta apenas, para retomar desde ahí. */
   ultimo: boolean
   /** La estrella de «importante»: solo para quien puede marcar (SUPERADMIN). Sin ella, ni la columna. */
@@ -100,6 +104,18 @@ function TituloTarea({ proxima }: { proxima: ProximaTarea | undefined }) {
       <span className="line-clamp-2 text-[13px] text-foreground" title={proxima.tarea.title}>{proxima.tarea.title}</span>
       {mas > 0 && <span className="shrink-0 whitespace-nowrap text-[12px] text-(--fg-muted)">+{mas} más</span>}
     </div>
+  )
+}
+
+/** «Pendiente» hasta que un SUPERADMIN abre el lead ese día; entonces «Gestionado», en verde. */
+function PastillaDeGestion({ gestion }: { gestion: 'pendiente' | 'gestionado' }) {
+  const ok = gestion === 'gestionado'
+  return (
+    <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-[3px] text-[12px] font-semibold',
+      ok ? 'bg-(--success-soft) [color:var(--success-strong)]' : 'bg-(--warning-soft) [color:var(--warning-fg)]')}
+      title={ok ? 'Un superadmin abrió este lead hoy' : 'Ningún superadmin abrió este lead hoy'}>
+      {ok ? 'Gestionado' : 'Pendiente'}
+    </span>
   )
 }
 
@@ -142,7 +158,7 @@ function clicDelRenglon(e: React.MouseEvent<HTMLElement>): boolean {
   return e.currentTarget.contains(target) && !target.closest('[data-row-actions]')
 }
 
-function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, vencida, ultimo, estrella }: RenglonProps) {
+function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, vencida, gestion, ultimo, estrella }: RenglonProps) {
   return (
     <tr
       data-lead-id={lead.id}
@@ -195,6 +211,7 @@ function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion
           <td className="px-[18px] py-[11px]"><TareaAgendada proxima={proxima} hoy={hoy} /></td>
         </>
       )}
+      {gestion && <td className="px-[18px] py-[11px]"><PastillaDeGestion gestion={gestion} /></td>}
       <td className="px-2 py-[11px] text-right" data-row-actions>{acciones}</td>
     </tr>
   )
@@ -202,7 +219,7 @@ function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion
 
 /** El mismo renglón en el teléfono: empresa arriba, etapa abajo (con «Tareas», además
  *  la próxima tarea y cuándo vence). */
-function LeadCard({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, vencida, ultimo, estrella }: RenglonProps) {
+function LeadCard({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, vencida, gestion, ultimo, estrella }: RenglonProps) {
   return (
     <div
       role="button"
@@ -239,6 +256,7 @@ function LeadCard({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccio
       <div className="flex flex-wrap items-center gap-2">
         <StageBadge etapa={etapa} />
         {modoTareas ? <VenceTarea proxima={proxima} hoy={hoy} /> : <TareaAgendada proxima={proxima} hoy={hoy} />}
+        {gestion && <PastillaDeGestion gestion={gestion} />}
       </div>
     </div>
   )
@@ -250,6 +268,8 @@ const BUSCADOR = 'buscador'
 /** La columna de la estrella (23/10/2026): va después del riel y solo para quien puede marcar. */
 const ESTRELLA = 'estrella'
 const conEstrella = (headers: string[]) => [headers[0], ESTRELLA, ...headers.slice(1)]
+/** La columna «Gestión» (1/12/2026): solo en el Dashboard, antes de las acciones. */
+const conGestion = (headers: string[]) => [...headers.slice(0, -1), 'Gestión', headers[headers.length - 1]]
 const HEADERS = ['', BUSCADOR, 'Teléfono', 'Estado', 'Última actividad', 'Tarea', '']
 const HEADERS_TAREAS = ['', BUSCADOR, 'Estado', 'Tarea pendiente', 'Vence', '']
 /** Las cabeceras que ordenan la lista al tocarlas. */
@@ -307,6 +327,8 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
   const overdueLeadIds = useMemo(() => idsConTareasVencidas(tareas, hoy), [tareas, hoy])
   const leadIdsParaHoy = useMemo(() => idsConTareasParaHoy(tareas, hoy), [tareas, hoy])
   const proximas = useMemo(() => proximaTareaPorLead(tareas), [tareas])
+  // La columna «Gestión» del Dashboard (1/12/2026): qué leads abrió hoy un SUPERADMIN.
+  const gestionQ = useGestionDelDia(hoy, resumen)
   const leadIdsConTareas = useMemo(() => new Set(proximas.keys()), [proximas])
   // Las tareas son de cada uno (4/11/2026, por pedido): la obligación de «Seguimiento» («Pendiente
   // agendar tarea») y el Dashboard miran solo las del «yo» de pantalla (el tuyo, o el de «Ver como»;
@@ -364,7 +386,8 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
   }, [deCarteras, filtros, ctx, proximas, cat.etapasPorId, claveFiltros, leadsQ.data, ordenVigente])
   // Solo SUPERADMIN ve (y toca) la columna de la estrella: un SDR no sabe ni que existe.
   const puedeMarcar = puedeMarcarImportante(agentes.yo)
-  const headersBase = filtros.conTareas ? HEADERS_TAREAS : HEADERS
+  const headersSinGestion = filtros.conTareas ? HEADERS_TAREAS : HEADERS
+  const headersBase = resumen ? conGestion(headersSinGestion) : headersSinGestion
   const headers = puedeMarcar ? conEstrella(headersBase) : headersBase
   // En columnas, las etapas elegidas en «Estado» dicen qué columnas se ven (agruparPorEtapa).
   const columnas = useMemo(
@@ -424,11 +447,12 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
     hoy,
     modoTareas: filtros.conTareas,
     vencida: resumen && overdueLeadIds.has(lead.id),
+    gestion: resumen ? (estaGestionado(gestionQ.data, lead.id) ? 'gestionado' : 'pendiente') : undefined,
     ultimo: lead.id === ultimoLeadId,
     estrella: puedeMarcar ? <EstrellaImportante lead={lead} /> : undefined,
   })
   const fichaDe = (lead: CrmLeadRow): FichaProps => {
-    const { etapa: _etapa, proxima: _proxima, hoy: _hoy, modoTareas: _modo, vencida: _vencida, ultimo: _ultimo, estrella: _estrella, ...resto } = propsDe(lead)
+    const { etapa: _etapa, proxima: _proxima, hoy: _hoy, modoTareas: _modo, vencida: _vencida, gestion: _gestion, ultimo: _ultimo, estrella: _estrella, ...resto } = propsDe(lead)
     return {
       ...resto,
       pendientes: proximas.get(lead.id)?.pendientes ?? 0,
