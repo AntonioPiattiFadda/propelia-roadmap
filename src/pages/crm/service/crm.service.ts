@@ -133,9 +133,12 @@ export type LeadPatch = Pick<TablesUpdate<'crm_leads'>,
   // La estrella de la lista (23/10/2026), solo SUPERADMIN. Puede no existir todavía en la base: se
   // manda sola, nunca junto con otro campo (sin la columna, el update entero contesta FALTA_MIGRACION).
   | 'importante'>
+  // La clasificación del Dashboard (3/12/2026). Igual que `importante`: se manda sola.
+  & { semaforo?: 'verde' | 'amarillo' | 'rojo' | null }
 
 export async function updateLead(id: string, patch: LeadPatch): Promise<CrmLead> {
-  const { data, error } = await supabase.from('crm_leads').update(patch).eq('id', id).select()
+  // `semaforo` todavía no está en los tipos generados (hasta regenerarlos tras la migración).
+  const { data, error } = await supabase.from('crm_leads').update(patch as TablesUpdate<'crm_leads'>).eq('id', id).select()
   if (error) throw error
   return unaFila(data)
 }

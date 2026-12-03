@@ -1299,6 +1299,17 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
   lista. Se relee la fila antes de escribir y la lista la vuelve a leer cada minuto; dos SUPERADMIN
   abriendo leads en el mismo instante pueden pisarse una marca. Solo del front: la fila la escribe
   cualquier `es_usuario()`.
+  **Desde el 3/12/2026 (por pedido)**: «Pendiente» va en rojo y **pinta la fila entera en rojo**, igual
+  que una tarea vencida (`enRojo` de `RenglonProps`; solo con la fila del día ya leída, para no
+  parpadear al cargar). «Gestión» va **justo a la derecha de «Teléfono»** (con «Tareas», a la derecha
+  del lead; `conGestion`), seguida de **«Clasificación»**: verde / amarillo / rojo elegido desde la
+  fila (`SemaforoDelLead`; tocar el marcado lo saca, `semaforoAlTocar`), del equipo, en
+  `crm_leads.semaforo` (migración `20261203145833_crm_leads_semaforo`; sin ella marcar contesta
+  `FALTA_MIGRACION`). Y ordenado por estado, una **línea separa cada etapa** (`inicioDeCadaEtapa`,
+  `lib/semaforo.ts`). Todo solo en el Dashboard.
+- **«El lead queda en» muestra la etapa actual** (3/12/2026, por pedido): al lado del selector,
+  chiquita, «Actual:» con la pastilla de la etapa (`CajaDeEtapa`), siempre a la vista; antes era un
+  texto gris que el aviso en rojo tapaba.
 - **Leads de prueba** (5/11/2026, por pedido; migración `20261105173247_crm_leads_de_prueba`, que
   **la aplica Antonio**): `crm_leads.solo_para` (uuid de `users`, null = normal). Con alguien puesto,
   el lead lo ve y lo toca solo esa persona, SUPERADMIN incluidos: policy restrictiva

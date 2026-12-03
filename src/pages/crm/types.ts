@@ -7,8 +7,11 @@ import type { Tables } from '@/types/database.types'
  *  la base no lo trae, y la lista lee `*`. undefined = no marcado. */
 /** `lead_type` y `propelia_organization_id` (26/10/2026) también: los escribe solo la base
  *  (`20261026184212_clientes_onboarding`) y un optimista no los conoce. undefined = LEAD. */
+/** `semaforo` (3/12/2026) igual: hasta que se corra `20261203145833_crm_leads_semaforo` no viene.
+ *  Se lee con `leerSemaforo` (lib/semaforo.ts). */
 export type CrmLead = Omit<Tables<'crm_leads'>, 'importante' | 'lead_type' | 'propelia_organization_id'> & {
   importante?: boolean
+  semaforo?: string | null
   lead_type?: Tables<'crm_leads'>['lead_type']
   propelia_organization_id?: string | null
 }

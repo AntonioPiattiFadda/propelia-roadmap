@@ -459,6 +459,13 @@ alter table public.crm_leads add column if not exists recontact_at date;
 -- a cualquiera con write sobre la cartera. Migración `20261023135323_crm_leads_importante`.
 alter table public.crm_leads add column if not exists importante boolean not null default false;
 
+-- Clasificación del Dashboard (3/12/2026, por pedido): verde, amarillo o rojo desde la fila, del
+-- equipo; null = sin marcar. Migración `20261203145833_crm_leads_semaforo`.
+alter table public.crm_leads add column if not exists semaforo text;
+alter table public.crm_leads drop constraint if exists crm_leads_semaforo_check;
+alter table public.crm_leads add constraint crm_leads_semaforo_check
+  check (semaforo is null or semaforo in ('verde', 'amarillo', 'rojo'));
+
 -- Leads de prueba (5/11/2026, por pedido): con `solo_para`, el lead y lo que cuelga de él lo ve
 -- solo esa persona. Lo cortan la policy restrictiva crm_leads_solo_para, crm_puede_lead() y
 -- crm_puede_cliente(). Migración `20261105173247_crm_leads_de_prueba`.

@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { horaEnVenezuela, textoVenezuela } from '../lib/alarmas'
 import { conPrefijoDePais, PREFIJOS_DE_PAIS, type CampoDecisor } from '../lib/clientData'
 import type { CrmStage } from '../types'
-import { OpcionesDeEtapa } from './leadCells'
+import { OpcionesDeEtapa, StageBadge } from './leadCells'
 import { ChipsDeVencimiento, HoraDeEspana } from './TareasDelLead'
 
 /* Los renglones del registro de actividad que comparten la llamada y la demo (23/10/2026, por
@@ -378,9 +378,13 @@ export function CajaDeEtapa({ valor, onCambiar, opciones, actual, rojo, aviso }:
           <OpcionesDeEtapa etapas={opciones} />
         </SelectContent>
       </Select>
-      {rojo
-        ? <span role="alert" className="text-[11.5px] font-semibold text-(--danger)">{aviso}</span>
-        : <span className="text-[11.5px] text-(--fg-muted)">Hoy está en «{actual?.label ?? 'sin etapa'}»</span>}
+      {/* La etapa actual, chiquita y siempre a la vista (3/12/2026, por pedido): antes era un texto
+          gris que el aviso en rojo tapaba. */}
+      <span className="inline-flex items-center gap-1 text-[11px] text-(--fg-muted)" title="Etapa en la que está hoy el lead">
+        Actual:
+        <StageBadge etapa={actual ?? null} className="h-5 px-1.5 text-[10.5px]" />
+      </span>
+      {rojo && <span role="alert" className="w-full text-[11.5px] font-semibold text-(--danger)">{aviso}</span>}
     </div>
   )
 }
