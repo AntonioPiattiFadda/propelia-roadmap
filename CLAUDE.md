@@ -1307,6 +1307,11 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
   `crm_leads.semaforo` (migración `20261203145833_crm_leads_semaforo`; sin ella marcar contesta
   `FALTA_MIGRACION`). Y ordenado por estado, una **línea separa cada etapa** (`inicioDeCadaEtapa`,
   `lib/semaforo.ts`). Todo solo en el Dashboard.
+  Ese mismo día (por pedido), después de «Clasificación», **«Días desde la demo»**: días de calendario
+  desde la última demo **realizada** del lead (no cancelada y con la hora ya pasada, marcada hecha o
+  no; «–» sin ninguna). Demo = la regla de `ultimaDemoAgendada` (con lead, sin `onboarding_task`,
+  título «Demo…»): `demosPasadas` en el servicio, `ultimaDemoPorLead` y `diasEntre` en
+  `lib/diasDesdeLaDemo.ts`. Sin migración.
 - **«El lead queda en» muestra la etapa actual** (3/12/2026, por pedido): al lado del selector,
   chiquita, «Actual:» con la pastilla de la etapa (`CajaDeEtapa`), siempre a la vista; antes era un
   texto gris que el aviso en rojo tapaba.

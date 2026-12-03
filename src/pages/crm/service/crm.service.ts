@@ -278,6 +278,22 @@ export async function ultimaDemoAgendada(autor: string): Promise<string | null> 
   return data?.[0]?.created_at ?? null
 }
 
+/** Las demos que ya pasaron, de todos los leads que veo (el «Días desde la demo» del Dashboard,
+ *  3/12/2026). Misma regla de «es una demo» que `ultimaDemoAgendada`. De a páginas de 1000. */
+export async function demosPasadas(): Promise<{ lead_id: string | null; starts_at: string; status: string }[]> {
+  const POR_PAGINA = 1000
+  const todas: { lead_id: string | null; starts_at: string; status: string }[] = []
+  for (let i = 0; ; i += POR_PAGINA) {
+    const { data, error } = await supabase.from('crm_meetings').select('lead_id, starts_at, status')
+      .is('deleted_at', null).not('lead_id', 'is', null).is('onboarding_task', null).ilike('title', 'demo%')
+      .neq('status', 'cancelled').lte('starts_at', ahora())
+      .order('starts_at').range(i, i + POR_PAGINA - 1)
+    if (error) throw error
+    todas.push(...(data ?? []))
+    if (!data || data.length < POR_PAGINA) return todas
+  }
+}
+
 /** Las actividades registradas por `autor` después de `desde` (null = todas), de a páginas de
  *  1000: sin una demo en semanas pueden ser más de lo que la API devuelve de una. */
 export async function actividadDesde(autor: string, desde: string | null): Promise<{ lead_id: string | null; created_at: string; long_description: string | null }[]> {

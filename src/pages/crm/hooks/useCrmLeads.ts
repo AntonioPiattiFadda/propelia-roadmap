@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useSondeaDeFondo } from '@/lib/pestanas'
 import { daysInMonth, periodBounds, startOfMonthIso } from '@/lib/calendarDate'
-import { getLead, getLeads, getReunionesEntre, getTareasPendientes } from '../service/crm.service'
+import { demosPasadas, getLead, getLeads, getReunionesEntre, getTareasPendientes } from '../service/crm.service'
 import { CRM_KEYS } from './keys'
 
 /* La lista entera, una vez (decisión 4 de la spec): la RLS ya recortó, y filtros y contadores
@@ -41,6 +41,12 @@ export function useReunionesDelMes() {
   const desde = startOfMonthIso()
   const { start, end } = periodBounds(desde, daysInMonth(desde))
   return useQuery({ queryKey: CRM_KEYS.reuniones(desde), queryFn: () => getReunionesEntre(start, end) })
+}
+
+/** Las demos ya pasadas (el «Días desde la demo» del Dashboard). Cuelga de `['crm','reuniones']`:
+ *  el realtime de `crm_meetings` la invalida con las demás. */
+export function useDemosPasadas(enabled = true) {
+  return useQuery({ queryKey: ['crm', 'reuniones', 'demos-pasadas'], queryFn: demosPasadas, enabled, staleTime: FRESCA_MS })
 }
 
 /** Las reuniones que veo en [desde, hasta) (el resumen de /crm). La RLS recorta: un SUPERADMIN ve
