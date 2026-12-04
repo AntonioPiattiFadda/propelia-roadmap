@@ -157,13 +157,29 @@ function InvestigacionAlCostado({ texto, onPlegar }: { texto: string; onPlegar: 
 /* Discovery (20/11/2026, por pedido): asoma a la izquierda de la ventana en cuanto se empieza a
    escribir en llamada o notas (`muestraDiscovery`). Sutil a propósito: sin sombra fuerte, texto
    tenue y entrada lenta, para acompañar sin tapar. Mientras se ve, reemplaza a la pestaña de la
-   guía de la llamada (las dos cuelgan del mismo borde). En el teléfono no va: no hay costado. */
+   guía de la llamada (las dos cuelgan del mismo borde). En el teléfono no va: no hay costado.
+   Desde el 3/12/2026 (por pedido) nace plegada, como la guía: una pestaña que asoma y se abre y
+   se vuelve a plegar a mano. */
 function DiscoveryAlCostado() {
+  const [abierta, setAbierta] = useState(false)
+  if (!abierta) {
+    return (
+      <button type="button" aria-expanded={false} onClick={() => setAbierta(true)} title="Ver discovery"
+        className="absolute top-14 right-full flex cursor-pointer items-center gap-1.5 rounded-l-md bg-(--surface-2) px-1 py-2.5 text-[11.5px] font-semibold text-(--fg-2) shadow-[-4px_4px_12px_rgba(0,0,0,0.08)] [border:1px_solid_var(--line-strong)] [border-right:none] hover:bg-card [writing-mode:vertical-rl] rotate-180 animate-in fade-in-0 duration-500 max-md:hidden">
+        <ChevronDown size={13} aria-hidden className="shrink-0" />
+        Discovery
+      </button>
+    )
+  }
   return (
     <aside aria-label="Guía de discovery"
-      className="absolute top-0 right-full mr-2 flex max-h-full w-[250px] flex-col overflow-hidden rounded-xl bg-white/85 backdrop-blur-sm shadow-[0_4px_16px_rgba(0,0,0,0.06)] [border:1px_solid_var(--line)] animate-in fade-in-0 slide-in-from-right-1 duration-500 max-md:hidden">
-      <div className="shrink-0 px-3 pt-2.5 pb-1.5">
-        <span className="text-[11px] font-semibold tracking-wide text-(--fg-faint) uppercase">Discovery</span>
+      className="absolute top-0 right-full mr-2 flex max-h-full w-[250px] flex-col overflow-hidden rounded-xl bg-white/85 backdrop-blur-sm shadow-[0_4px_16px_rgba(0,0,0,0.06)] [border:1px_solid_var(--line)] animate-in fade-in-0 slide-in-from-right-1 duration-300 max-md:hidden">
+      <div className="flex shrink-0 items-center gap-2 px-3 pt-2 pb-1.5">
+        <span className="min-w-0 flex-1 text-[11px] font-semibold tracking-wide text-(--fg-faint) uppercase">Discovery</span>
+        <button type="button" aria-expanded onClick={() => setAbierta(false)} aria-label="Plegar discovery"
+          className="flex size-6 cursor-pointer items-center justify-center rounded-md text-(--fg-2) hover:bg-card">
+          <ChevronDown size={13} aria-hidden className="-rotate-90" />
+        </button>
       </div>
       <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-3">
         {GUIA_DE_DISCOVERY.map(s => (
