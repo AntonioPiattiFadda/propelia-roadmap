@@ -495,14 +495,20 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
     visibles: visibles.length,
   })
 
-  const cambiarFiltros = (patch: Partial<LeadFilterState>) =>
-    setSearchParams(prev => escribirFiltros(prev, patch), { replace: true })
-  const limpiarFiltros = () =>
-    setSearchParams(prev => deleteLeadFilterParams(prev, LEAD_FILTER_PARAMS_WITH_QUERY), { replace: true })
-  const abrirLead = (leadId: string | null) =>
-    setSearchParams(prev => escribirLeadAbierto(prev, leadId), { replace: true })
-  const cambiarVista = (v: VistaCrm) =>
-    setSearchParams(prev => escribirVista(prev, v), { replace: true })
+  // Se parte de la URL del navegador y no del `prev` de setSearchParams, que es la del último
+  // pintado: con la lista todavía repintándose, dos cambios seguidos (buscar y tocar un lead) se
+  // pisarían y el segundo borraría la búsqueda.
+  const escribirUrl = (cambio: (actual: URLSearchParams) => URLSearchParams) =>
+    setSearchParams(cambio(new URLSearchParams(window.location.search)), { replace: true })
+  const cambiarFiltros = (patch: Partial<LeadFilterState>) => escribirUrl(p => escribirFiltros(p, patch))
+  // Remonta el buscador: lo escrito que no llegó a la lista también se tiene que ir.
+  const [limpiezas, setLimpiezas] = useState(0)
+  const limpiarFiltros = () => {
+    setLimpiezas(n => n + 1)
+    escribirUrl(p => deleteLeadFilterParams(p, LEAD_FILTER_PARAMS_WITH_QUERY))
+  }
+  const abrirLead = (leadId: string | null) => escribirUrl(p => escribirLeadAbierto(p, leadId))
+  const cambiarVista = (v: VistaCrm) => escribirUrl(p => escribirVista(p, v))
 
   const usuariosPorId = useMemo(() => new Map(agentes.usuarios.map(u => [u.id, u])), [agentes.usuarios])
   const variasCarteras = (carteras?.length ?? 0) > 1
@@ -676,7 +682,7 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
       : agentes.esSuperadmin ? leadsImportantes(leadsQ.data ?? SIN_LEADS, proximasMias, cat.etapasPorId).length
         : leadsDelAe(leadsQ.data ?? SIN_LEADS, proximasMias, cat.etapasPorId, agentes.myId, agentes.sdrsCubiertas).length
   const alternarDashboard = () =>
-    setSearchParams(prev => escribirResumen(escribirLeadAbierto(prev, null), !resumen), { replace: true })
+    escribirUrl(p => escribirResumen(escribirLeadAbierto(p, null), !resumen))
 
   return (
     <>
@@ -688,6 +694,7 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
         contadores={contadores}
         etapas={cat.etapasActivas}
         conBuscador={isMobile || enColumnas}
+        limpiezas={limpiezas}
         vista={vista}
         onVista={cambiarVista}
         onCambiar={cambiarFiltros}
@@ -770,7 +777,7 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
                       <Icon icon={Star} size="xs" />
                     </span>
                   ) : h === BUSCADOR ? (
-                    <BuscadorLeads q={filtros.q} onCambiar={cambiarFiltros} className="w-full max-w-[340px]" />
+                    <BuscadorLeads key={limpiezas} q={filtros.q} onCambiar={cambiarFiltros} className="w-full max-w-[340px]" />
                   ) : i === headers.length - 1 ? (
                     <span className="block text-right tabular-nums">{visibles.length} lead{visibles.length === 1 ? '' : 's'}</span>
                   ) : ORDEN_DE_CABECERA[h] ? (

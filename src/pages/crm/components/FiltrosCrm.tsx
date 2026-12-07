@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDownWideNarrow, ChevronDown, Columns3, Layers, LayoutDashboard, List, ListChecks, PhoneCall, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -42,20 +43,56 @@ const segmento = (activo: boolean) => cn(
     : 'text-(--fg-muted) hover:text-foreground',
 )
 
+const ESPERA_DE_BUSQUEDA_MS = 250
+
 /** El buscador por nombre y teléfono. En el escritorio va en la cabecera de la tabla, en el
- *  lugar de «Alta» y «Lead»; en el teléfono, que no tiene cabecera, arriba con los chips. */
+ *  lugar de «Alta» y «Lead»; en el teléfono, que no tiene cabecera, arriba con los chips.
+ *
+ *  Lo que se escribe vive acá y pasa a la URL al frenar (o con Enter, o al salir del campo). El
+ *  campo NO puede tener la URL como `value`: el router la cambia en una transición y, hasta que se
+ *  repinta la lista entera, React le devuelve al campo el texto viejo y se pierden letras. */
 export function BuscadorLeads({ q, onCambiar, className }: {
   q: string
   onCambiar: (patch: Partial<LeadFilterState>) => void
   className?: string
 }) {
+  const [texto, setTexto] = useState(q)
+  const enviado = useRef(q)
+  const espera = useRef<number | undefined>(undefined)
+  const cambiar = useRef(onCambiar)
+  useLayoutEffect(() => { cambiar.current = onCambiar })
+
+  // La URL cambió por otro lado (un enlace, «atrás»): manda ella. El eco de lo que mandó este campo
+  // no se copia, que para cuando llega ya se pudo haber escrito más.
+  useLayoutEffect(() => {
+    if (q === enviado.current) return
+    window.clearTimeout(espera.current)
+    enviado.current = q
+    setTexto(q)
+  }, [q])
+  useEffect(() => () => window.clearTimeout(espera.current), [])
+
+  const enviar = (valor: string) => {
+    window.clearTimeout(espera.current)
+    if (valor === enviado.current) return
+    enviado.current = valor
+    cambiar.current({ q: valor })
+  }
+  const escribir = (valor: string) => {
+    setTexto(valor)
+    window.clearTimeout(espera.current)
+    espera.current = window.setTimeout(() => enviar(valor), ESPERA_DE_BUSQUEDA_MS)
+  }
+
   return (
     <span className={cn('relative block', className)}>
       <Icon icon={Search} size="sm" className="pointer-events-none absolute left-[10px] top-1/2 -translate-y-1/2 text-(--fg-muted)" />
       <input
         type="text"
-        value={q}
-        onChange={e => onCambiar({ q: e.target.value })}
+        value={texto}
+        onChange={e => escribir(e.target.value)}
+        onBlur={() => enviar(texto)}
+        onKeyDown={e => { if (e.key === 'Enter') enviar(texto) }}
         placeholder="Buscar por empresa, contacto, teléfono o email…"
         aria-label="Buscar por empresa, contacto, teléfono o email"
         // 16px en el teléfono: abajo de eso el navegador hace zoom al tocar el campo.
@@ -71,7 +108,7 @@ export function BuscadorLeads({ q, onCambiar, className }: {
  * si prendo esto», de `computeLeadListCounters`. Sin filtro de prioridad ni de gestión desde el
  * 10/10/2026: se sacaron del front para rediseñarlos.
  */
-export function FiltrosCrm({ filtros, dashboard, conCarteras = false, contadores, etapas, conBuscador, vista, onVista, onCambiar, onLimpiar }: {
+export function FiltrosCrm({ filtros, dashboard, conCarteras = false, contadores, etapas, conBuscador, limpiezas, vista, onVista, onCambiar, onLimpiar }: {
   filtros: LeadFilterState
   /** El selector de carteras (17/11/2026, por pedido; estuvo en «Herramientas»): de quién se ven los
    *  leads, o de todos. Vive en `?owners=`, no en los filtros: «Limpiar filtros» no lo toca. Solo
@@ -82,6 +119,8 @@ export function FiltrosCrm({ filtros, dashboard, conCarteras = false, contadores
   dashboard?: { activo: boolean; cantidad: number; onAlternar: () => void }
   /** El buscador va acá solo cuando no hay cabecera de tabla donde ponerlo (teléfono, columnas). */
   conBuscador: boolean
+  /** Cuántas veces se limpiaron los filtros: es la `key` del buscador, para que arranque vacío. */
+  limpiezas: number
   contadores: LeadListCounters
   etapas: CrmStage[]
   vista: VistaCrm
@@ -108,7 +147,7 @@ export function FiltrosCrm({ filtros, dashboard, conCarteras = false, contadores
   return (
     // Un solo renglón de filtros. Si no entran, bajan solos.
     <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2 max-md:px-2">
-        {conBuscador && <BuscadorLeads q={filtros.q} onCambiar={onCambiar} className="mr-0.5 w-full md:w-[340px]" />}
+        {conBuscador && <BuscadorLeads key={limpiezas} q={filtros.q} onCambiar={onCambiar} className="mr-0.5 w-full md:w-[340px]" />}
 
         <span className="mr-0.5 text-[12px] font-bold uppercase tracking-[0.06em] text-(--fg-2)">Filtros</span>
 
