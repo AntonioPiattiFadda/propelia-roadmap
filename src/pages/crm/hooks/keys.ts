@@ -7,6 +7,8 @@ export const CRM_KEYS = {
   catalogos: ['crm', 'catalogos'] as const,
   usuarios: ['crm', 'usuarios'] as const,
   accesos: ['crm', 'accesos'] as const,
+  /** Quién es Account Executive de qué SDR (`crm_account_executives`). */
+  accountExecutives: ['crm', 'account-executives'] as const,
   tareasPendientes: ['crm', 'tareas-pendientes'] as const,
   /** Prefijo de todos los detalles abiertos. */
   detalles: ['crm', 'lead'] as const,

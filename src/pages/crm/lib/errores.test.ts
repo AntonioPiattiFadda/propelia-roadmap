@@ -47,6 +47,12 @@ describe('mensajeDeError', () => {
     expect(mensajeDeError({ code: '42703', message: 'column "city" of relation "crm_clients" does not exist' }))
       .toBe(FALTA_MIGRACION)
   })
+  it('una tabla que la base todavía no tiene (crm_account_executives antes de su migración)', () => {
+    expect(mensajeDeError({ code: 'PGRST205', message: "Could not find the table 'public.crm_account_executives' in the schema cache" }))
+      .toBe(FALTA_MIGRACION)
+    expect(mensajeDeError({ code: '42P01', message: 'relation "public.crm_account_executives" does not exist' }))
+      .toBe(FALTA_MIGRACION)
+  })
   it('sin red', () => expect(mensajeDeError(new TypeError('Failed to fetch'))).toBe('No hay conexión. Probá de nuevo.'))
   it('lo desconocido no se muestra crudo', () => {
     expect(mensajeDeError({ message: 'syntax error at or near' })).toBe('Algo salió mal. Probá de nuevo.')

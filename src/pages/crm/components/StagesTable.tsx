@@ -13,7 +13,7 @@ type DropTarget = { id: string; position: 'before' | 'after' } | null
 
 type Props = {
   stages: CrmStage[]
-  onUpdate: (id: string, payload: { label?: string; management_type?: GestionDeEtapa; allows_tasks?: boolean; show_in_dashboard?: boolean; starts_onboarding?: boolean }) => void
+  onUpdate: (id: string, payload: { label?: string; management_type?: GestionDeEtapa; allows_tasks?: boolean; show_in_dashboard?: boolean; visible_para_ae?: boolean; starts_onboarding?: boolean }) => void
   onCreate: () => void
   onDelete: (id: string) => void
   onReorder: (items: { id: string; position: number }[]) => void
@@ -189,6 +189,25 @@ export function StagesTable({
           </td>
         )}
         {!compact && (
+          /* «La ve el Account Executive» (4/12/2026): con Sí, el AE de la SDR dueña del lead lo ve y
+             lo edita mientras esté en esta etapa (la regla es `crm_ae_puede()` de la base). Sin la
+             columna en la base (undefined) se lee No, y cambiarla contesta FALTA_MIGRACION. */
+          <td className="px-2 py-1">
+            <Select
+              value={stage.visible_para_ae ? "si" : "no"}
+              onValueChange={(v) => onUpdate(stage.id, { visible_para_ae: v === "si" })}
+            >
+              <SelectTrigger aria-label={`El Account Executive ve «${stage.label}»`} className="h-[26px] w-full bg-card text-[12px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="si">Sí</SelectItem>
+                <SelectItem value="no">No</SelectItem>
+              </SelectContent>
+            </Select>
+          </td>
+        )}
+        {!compact && (
           /* «¿Arranca el onboarding?»: con Sí, el lead que entra a esta etapa pasa a ONBOARDING y
              aparece en /clientes (trigger `crm_leads_lead_type`). Sin la columna en la base, No. */
           <td className="px-2 py-1">
@@ -232,6 +251,7 @@ export function StagesTable({
       <col className="w-[200px]" />
       <col className="w-[76px]" />
       <col className="w-[88px]" />
+      <col className="w-[64px]" />
       <col className="w-[96px]" />
       <col className="w-11" />
     </colgroup>
@@ -277,7 +297,7 @@ export function StagesTable({
             Añadir estado
           </button>
         </div>
-        <table className="w-full min-w-[760px] border-collapse">
+        <table className="w-full min-w-[824px] border-collapse">
           {columns}
           <thead>
             <tr className="bg-(--surface-2)">
@@ -286,6 +306,7 @@ export function StagesTable({
               <th className={headCell}>Gestión</th>
               <th className={headCell} title="¿Se puede agendar tarea?">Tareas</th>
               <th className={headCell} title="¿Se ve en el Dashboard?">Dashboard</th>
+              <th className={headCell} title="La ve el Account Executive: el AE de la SDR ve y edita sus leads en esta etapa">AE</th>
               <th className={headCell} title="¿El lead que entra a esta etapa arranca el onboarding (/clientes)?">Onboarding</th>
               <th className="border-b border-(--line-strong)" />
             </tr>

@@ -243,6 +243,24 @@ export type Database = {
         }
         Relationships: []
       }
+      crm_account_executives: {
+        Row: {
+          ae_id: string
+          created_at: string
+          sdr_id: string
+        }
+        Insert: {
+          ae_id: string
+          created_at?: string
+          sdr_id: string
+        }
+        Update: {
+          ae_id?: string
+          created_at?: string
+          sdr_id?: string
+        }
+        Relationships: []
+      }
       crm_assignment_history: {
         Row: {
           changed_at: string
@@ -684,6 +702,7 @@ export type Database = {
           starts_onboarding: boolean
           updated_at: string
           value: string
+          visible_para_ae: boolean
         }
         Insert: {
           allow_delete?: boolean
@@ -703,6 +722,7 @@ export type Database = {
           starts_onboarding?: boolean
           updated_at?: string
           value?: string
+          visible_para_ae?: boolean
         }
         Update: {
           allow_delete?: boolean
@@ -722,6 +742,7 @@ export type Database = {
           starts_onboarding?: boolean
           updated_at?: string
           value?: string
+          visible_para_ae?: boolean
         }
         Relationships: [
           {

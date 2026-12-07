@@ -26,14 +26,15 @@ import { fijarResumenEnLaUrl, muestraResumen } from './lib/resumen'
 /* Cabecera (carteras, funnel, canales, + Nuevo lead) y la lista. El realtime se abre acá y no en
    la lista: vive lo que vive la página. */
 export function Crm() {
-  const { esSuperadmin, isLoading: cargandoPermisos } = useCarteras()
+  const { esSuperadmin, esAe, isLoading: cargandoPermisos } = useCarteras()
   const { como, cargando: cargandoComo } = useVerComo()
   useCrmRealtime()
   const [altaAbierta, setAltaAbierta] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   // El resumen (23/10/2026): lo primero que ve un SUPERADMIN en /crm pelado. Hasta saber quién soy
   // no se decide nada: pintar la lista y saltar al resumen es un parpadeo y dos consultas de más.
-  const quien = { esSuperadmin, como: !!como }
+  // Un Account Executive (4/12/2026) tiene el suyo, pero solo pidiéndolo con el chip.
+  const quien = { esSuperadmin, esAe, como: !!como }
   const decidido = !cargandoPermisos && !cargandoComo
   const resumen = decidido && muestraResumen(searchParams, quien)
   // Lo decidido queda escrito (`?resumen=1|0`): abrir un lead desde el resumen o limpiar los
@@ -87,7 +88,7 @@ export function Crm() {
       <div className="p-1 max-md:p-0">
         {/* Sin saber todavía si hay resumen, solo la carga: la lista tampoco pinta nada sin sesión. */}
         {decidido
-          ? <CrmLeadList resumen={resumen} conDashboard={esSuperadmin && !como} conCarteras={!como} />
+          ? <CrmLeadList resumen={resumen} conDashboard={(esSuperadmin || esAe) && !como} conCarteras={!como} />
           : (
             <div className="flex flex-col gap-2 px-3" aria-busy="true">
               {[0, 1, 2, 3, 4].map(i => <div key={i} className="h-[52px] animate-pulse rounded-lg bg-secondary" />)}

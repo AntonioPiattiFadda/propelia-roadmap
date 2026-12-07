@@ -418,5 +418,194 @@ begin
 end $$;
 reset role;
 
+-- ---------- 11. El Account Executive (crm_account_executives + visible_para_ae, 4/12/2026) ----------
+-- SDR4 …c004 llama; AE …c0ae es su Account Executive (rol SDR: ser AE es una relación, no un rol).
+-- Etapa de prueba …a0e1 con visible_para_ae; NEW no la tiene. L6 (e006) de SDR4 arranca en NEW,
+-- L7 (e007) de SDR4 está en la etapa del AE pero es un lead de prueba `solo_para` SDR4.
+insert into auth.users (id, email, aud, role) values
+  ('00000000-0000-4000-8000-00000000c004', 'crm-sdr4@prueba.test', 'authenticated', 'authenticated'),
+  ('00000000-0000-4000-8000-00000000c0ae', 'crm-ae@prueba.test',   'authenticated', 'authenticated');
+insert into public.users (id, email, nombre, iniciales, color, rol, activo) values
+  ('00000000-0000-4000-8000-00000000c004', 'crm-sdr4@prueba.test', 'SDR Cuatro', 'S4', '#888888', 'SDR', true),
+  ('00000000-0000-4000-8000-00000000c0ae', 'crm-ae@prueba.test',   'AE',         'AE', '#888888', 'SDR', true);
+insert into public.crm_funnel_stages (id, label, value, position, visible_para_ae) values
+  ('00000000-0000-4000-8000-00000000a0e1', 'Etapa del AE (prueba)', 'CUSTOM', 999, true);
+insert into public.crm_clients (id, first_name, company_name, phone, email) values
+  ('00000000-0000-4000-8000-00000000d006', 'Seis', 'Inmo Seis', '+99900000006', 'c6@prueba.test'),
+  ('00000000-0000-4000-8000-00000000d007', 'Siete', 'Inmo Siete', '+99900000007', 'c7@prueba.test');
+insert into public.crm_leads (id, client_id, assigned_to, funnel_stage_id, solo_para) values
+  ('00000000-0000-4000-8000-00000000e006', '00000000-0000-4000-8000-00000000d006', '00000000-0000-4000-8000-00000000c004',
+   (select id from public.crm_funnel_stages where value = 'NEW' and deleted_at is null limit 1), null),
+  ('00000000-0000-4000-8000-00000000e007', '00000000-0000-4000-8000-00000000d007', '00000000-0000-4000-8000-00000000c004',
+   '00000000-0000-4000-8000-00000000a0e1', '00000000-0000-4000-8000-00000000c004');
+insert into public.crm_comments (lead_id, description) values
+  ('00000000-0000-4000-8000-00000000e006', 'comentario de SDR4');
+insert into public.crm_account_executives (sdr_id, ae_id) values
+  ('00000000-0000-4000-8000-00000000c004', '00000000-0000-4000-8000-00000000c0ae');
+
+-- 11a: en una etapa anterior, el AE no ve el lead de su SDR (ni su cliente ni sus comentarios).
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000c0ae","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.crm_leads where id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 0 then raise exception 'FALLO (11a): el AE ve el lead de su SDR en una etapa anterior'; end if;
+  select count(*) into n from public.crm_clients where id = '00000000-0000-4000-8000-00000000d006';
+  if n <> 0 then raise exception 'FALLO (11a): el AE ve el cliente de un lead en una etapa anterior'; end if;
+  select count(*) into n from public.crm_comments where lead_id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 0 then raise exception 'FALLO (11a): el AE ve comentarios de un lead en una etapa anterior'; end if;
+  update public.crm_leads set discard_reason = 'x' where id = '00000000-0000-4000-8000-00000000e006';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FALLO (11a): el AE editó un lead en una etapa anterior'; end if;
+end $$;
+reset role;
+
+-- La SDR lo pasa a la etapa del AE.
+update public.crm_leads set funnel_stage_id = '00000000-0000-4000-8000-00000000a0e1'
+ where id = '00000000-0000-4000-8000-00000000e006';
+
+-- 11b: ahora lo ve y lo edita, con lo que cuelga de él; el de `solo_para` sigue sin verse.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000c0ae","role":"authenticated"}';
+do $$
+declare n int; ok boolean := false;
+begin
+  select count(*) into n from public.crm_leads where id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 1 then raise exception 'FALLO (11b): el AE no ve el lead de su SDR en una etapa del AE'; end if;
+  select count(*) into n from public.crm_clients where id = '00000000-0000-4000-8000-00000000d006';
+  if n <> 1 then raise exception 'FALLO (11b): el AE no ve el cliente del lead'; end if;
+  select count(*) into n from public.crm_comments where lead_id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 1 then raise exception 'FALLO (11b): el AE no ve los comentarios del lead'; end if;
+  update public.crm_leads set discard_reason = null where id = '00000000-0000-4000-8000-00000000e006';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FALLO (11b): el AE no pudo editar el lead'; end if;
+  insert into public.crm_comments (lead_id, description) values ('00000000-0000-4000-8000-00000000e006', 'del AE');
+  insert into public.crm_tasks (lead_id, title) values ('00000000-0000-4000-8000-00000000e006', 'Preparar la demo');
+  select count(*) into n from public.crm_tasks where lead_id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 1 then raise exception 'FALLO (11b): el AE no ve la tarea que creó en el lead'; end if;
+  insert into public.crm_meetings (lead_id, assigned_to, starts_at, ends_at) values
+    ('00000000-0000-4000-8000-00000000e006', '00000000-0000-4000-8000-00000000c0ae', now(), now() + interval '1 hour');
+  select count(*) into n from public.crm_meetings where lead_id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 1 then raise exception 'FALLO (11b): el AE no ve la reunión que agendó en el lead'; end if;
+  update public.crm_clients set notes = 'del AE' where id = '00000000-0000-4000-8000-00000000d006';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FALLO (11b): el AE no pudo editar el cliente del lead'; end if;
+  -- `solo_para` (restrictiva) gana: el lead de prueba de SDR4 no se ve aunque esté en la etapa.
+  select count(*) into n from public.crm_leads where id = '00000000-0000-4000-8000-00000000e007';
+  if n <> 0 then raise exception 'FALLO (11b): el AE ve un lead de prueba solo_para su SDR'; end if;
+  if public.crm_puede_lead('00000000-0000-4000-8000-00000000e007', 'read') then
+    raise exception 'FALLO (11b): crm_puede_lead deja al AE leer un lead solo_para su SDR';
+  end if;
+  -- No lo puede sacar de las etapas del AE (with check).
+  begin
+    update public.crm_leads set funnel_stage_id = (select id from public.crm_funnel_stages where value = 'NEW' and deleted_at is null limit 1)
+     where id = '00000000-0000-4000-8000-00000000e006';
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FALLO (11b): el AE sacó el lead de las etapas del AE'; end if;
+end $$;
+reset role;
+
+-- 11c: el AE no toca la relación, el catálogo ni crm_data_access.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000c0ae","role":"authenticated"}';
+do $$
+declare n int; ok boolean := false;
+begin
+  select count(*) into n from public.crm_account_executives where ae_id = '00000000-0000-4000-8000-00000000c0ae';
+  if n <> 1 then raise exception 'FALLO (11c): el AE no lee su fila de crm_account_executives'; end if;
+  begin
+    insert into public.crm_account_executives (sdr_id, ae_id)
+    values ('00000000-0000-4000-8000-00000000c001', '00000000-0000-4000-8000-00000000c0ae');
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FALLO (11c): un no SUPERADMIN se hizo AE de otra SDR'; end if;
+  delete from public.crm_account_executives where ae_id = '00000000-0000-4000-8000-00000000c0ae';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FALLO (11c): un no SUPERADMIN borró filas de crm_account_executives'; end if;
+  update public.crm_funnel_stages set visible_para_ae = true where value = 'NEW';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FALLO (11c): el AE editó una etapa del funnel'; end if;
+  ok := false;
+  begin insert into public.crm_data_access (viewer_id, subject_id, access)
+        values ('00000000-0000-4000-8000-00000000c0ae', '00000000-0000-4000-8000-00000000c004', 'write');
+  exception when insufficient_privilege then ok := true; end;
+  if not ok then raise exception 'FALLO (11c): el AE se concedió acceso a la cartera de su SDR'; end if;
+end $$;
+reset role;
+
+-- 11d: alguien sin relación no lo ve; la SDR sigue viendo los suyos, y el lead sigue en su cartera.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000c001","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.crm_leads where id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 0 then raise exception 'FALLO (11d): un usuario sin relación ve el lead de SDR4'; end if;
+end $$;
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000c004","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.crm_leads
+   where id in ('00000000-0000-4000-8000-00000000e006', '00000000-0000-4000-8000-00000000e007')
+     and assigned_to = '00000000-0000-4000-8000-00000000c004';
+  if n <> 2 then raise exception 'FALLO (11d): SDR4 ve % de sus 2 leads (o cambiaron de cartera)', n; end if;
+  select count(*) into n from public.crm_comments where lead_id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 2 then raise exception 'FALLO (11d): SDR4 no ve el comentario del AE en su lead'; end if;
+end $$;
+reset role;
+
+-- 11e: vuelta a una etapa anterior, el AE lo pierde; de nuevo en la del AE, lo vuelve a ver.
+update public.crm_leads set funnel_stage_id = (select id from public.crm_funnel_stages where value = 'NEW' and deleted_at is null limit 1)
+ where id = '00000000-0000-4000-8000-00000000e006';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000c0ae","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.crm_leads where id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 0 then raise exception 'FALLO (11e): el AE sigue viendo el lead vuelto a una etapa anterior'; end if;
+  select count(*) into n from public.crm_tasks where lead_id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 0 then raise exception 'FALLO (11e): el AE sigue viendo las tareas del lead vuelto atrás'; end if;
+end $$;
+reset role;
+update public.crm_leads set funnel_stage_id = '00000000-0000-4000-8000-00000000a0e1'
+ where id = '00000000-0000-4000-8000-00000000e006';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000c0ae","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.crm_leads where id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 1 then raise exception 'FALLO (11e): el AE no vuelve a ver el lead al volver a la etapa del AE'; end if;
+end $$;
+reset role;
+
+-- 11f: sin la relación, nada (la saca un SUPERADMIN, que sí puede).
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000c0a0","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  delete from public.crm_account_executives
+   where sdr_id = '00000000-0000-4000-8000-00000000c004' and ae_id = '00000000-0000-4000-8000-00000000c0ae';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FALLO (11f): el SUPERADMIN no pudo sacar al AE'; end if;
+end $$;
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000c0ae","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.crm_leads where id = '00000000-0000-4000-8000-00000000e006';
+  if n <> 0 then raise exception 'FALLO (11f): sin ser AE de SDR4, sigue viendo su lead'; end if;
+end $$;
+reset role;
+
 select 'crm-permisos: OK' as resultado;
 rollback;

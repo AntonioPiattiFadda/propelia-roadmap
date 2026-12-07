@@ -5,6 +5,7 @@ import type { CrmLeadRow, CrmMeeting, CrmStage } from '../types'
 import { nombreDelLead } from './clientData'
 import { etapaDelLead } from './effectiveStage'
 import { esDescartado } from './leadFilters'
+import { etapaVisibleParaAe } from './permisos'
 import { COMO_PARAM, LEAD_FILTER_PARAMS_WITH_QUERY, LEAD_PARAM, OWNERS_PARAM, VISTA_PARAM } from './leadFilterParams'
 import { estaVencida, tocaHoyOVencida, type ProximaTarea } from './tareas'
 
@@ -15,19 +16,23 @@ import { estaVencida, tocaHoyOVencida, type ProximaTarea } from './tareas'
 /** `?resumen=1` el resumen, `?resumen=0` la lista. Ausente, decide `muestraResumen`. */
 export const RESUMEN_PARAM = 'resumen'
 
-export type QuienMiraResumen = { esSuperadmin: boolean; como: boolean }
+/** `esAe`: Account Executive de alguien (4/12/2026). Ve su propio Dashboard, pero solo pidiéndolo
+ *  (`?resumen=1`, el chip): al entrar pelado sigue llegando a la lista, como antes. */
+export type QuienMiraResumen = { esSuperadmin: boolean; esAe?: boolean; como: boolean }
 
 /** Lo que dice «vine a la lista»: un enlace con lead, filtros, vista o carteras (Equipo, una alarma). */
 const PARAMS_DE_LA_LISTA = [...LEAD_FILTER_PARAMS_WITH_QUERY, LEAD_PARAM, VISTA_PARAM, OWNERS_PARAM, COMO_PARAM]
 
 /**
- * Si se dibuja el resumen en vez de la lista. Solo un SUPERADMIN y nunca con «Ver como» (se mira
- * el CRM de otro, que no tiene resumen). El parámetro explícito gana; sin él, /crm pelado es el
- * resumen y un enlace que trae algo de la lista es la lista.
+ * Si se dibuja el resumen en vez de la lista. Un SUPERADMIN, o un Account Executive que lo pide
+ * (`?resumen=1`), y nunca con «Ver como» (se mira el CRM de otro, que no tiene resumen). Para el
+ * SUPERADMIN el parámetro explícito gana; sin él, /crm pelado es el resumen y un enlace que trae
+ * algo de la lista es la lista.
  */
 export function muestraResumen(params: URLSearchParams, quien: QuienMiraResumen): boolean {
-  if (!quien.esSuperadmin || quien.como) return false
+  if (quien.como) return false
   const explicito = params.get(RESUMEN_PARAM)
+  if (!quien.esSuperadmin) return quien.esAe === true && explicito === '1'
   if (explicito === '1') return true
   if (explicito === '0') return false
   return !PARAMS_DE_LA_LISTA.some(k => params.has(k))
@@ -67,13 +72,36 @@ export function leadsImportantes(
   leads: readonly CrmLeadRow[], proximas: ReadonlyMap<string, ProximaTarea>, etapas: ReadonlyMap<string, CrmStage>,
   orden: OrdenDeImportantes = 'estado',
 ): CrmLeadRow[] {
+  return ordenarDelDashboard(
+    leads.filter(l => l.deleted_at == null && (l.importante === true || enElDashboard(etapaDelLead(l, etapas)))),
+    proximas, etapas, orden)
+}
+
+/**
+ * El Dashboard de un Account Executive (4/12/2026, por pedido): los leads de las SDR que cubre
+ * (`sdrs`) y los suyos (`yoId`), en las etapas que ve un AE (`visible_para_ae`), con el mismo orden
+ * que el del SUPERADMIN. La estrella y «Dashboard: Sí» no cuentan: son del SUPERADMIN.
+ */
+export function leadsDelAe(
+  leads: readonly CrmLeadRow[], proximas: ReadonlyMap<string, ProximaTarea>, etapas: ReadonlyMap<string, CrmStage>,
+  yoId: string | null, sdrs: ReadonlySet<string>, orden: OrdenDeImportantes = 'estado',
+): CrmLeadRow[] {
+  return ordenarDelDashboard(
+    leads.filter(l => l.deleted_at == null && (l.assigned_to === yoId || sdrs.has(l.assigned_to))
+      && etapaVisibleParaAe(l.funnel_stage_id ? etapas.get(l.funnel_stage_id) : undefined)),
+    proximas, etapas, orden)
+}
+
+function ordenarDelDashboard(
+  leads: CrmLeadRow[], proximas: ReadonlyMap<string, ProximaTarea>, etapas: ReadonlyMap<string, CrmStage>,
+  orden: OrdenDeImportantes,
+): CrmLeadRow[] {
   const rango = (l: CrmLeadRow) => (esDescartado(l, etapas) ? 2 : proximas.has(l.id) ? 0 : 1)
   const vence = (l: CrmLeadRow) => proximas.get(l.id)?.tarea.due_date ?? '9999-12-31'
   const tramo = (l: CrmLeadRow) => (esDescartado(l, etapas) ? 2 : etapaDelLead(l, etapas) ? 0 : 1)
   const paso = (l: CrmLeadRow) => etapaDelLead(l, etapas)?.position ?? 0
   const porEstado = (a: CrmLeadRow, b: CrmLeadRow) => (orden === 'estado' ? tramo(a) - tramo(b) || paso(a) - paso(b) : 0)
   return leads
-    .filter(l => l.deleted_at == null && (l.importante === true || enElDashboard(etapaDelLead(l, etapas))))
     .sort((a, b) => porEstado(a, b) || rango(a) - rango(b) || vence(a).localeCompare(vence(b))
       || nombreDelLead(a.client).localeCompare(nombreDelLead(b.client), 'es', { sensitivity: 'base' }))
 }

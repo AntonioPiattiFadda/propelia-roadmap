@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { Usuario } from '../types'
+import type { CrmStage, Usuario } from '../types'
 import {
-  carterasConEscritura, carterasVisibles, comoValido, enOnboarding, esSuperadmin, nivelSobre, nombreDe, puedeEditarLead, puedeEscribir, quienesVenLaCartera, puedeLeer, puedeMarcarImportante, puedeVerComo,
-  type Acceso,
+  carterasConEscritura, carterasVisibles, comoValido, enOnboarding, esAccountExecutive, esLeadDeAe, esSuperadmin, etapaVisibleParaAe,
+  nivelSobre, nombreDe, puedeEditarLead, puedeEscribir, quienesVenLaCartera, puedeLeer, puedeMarcarImportante, puedeVerComo,
+  sdrsQueCubro, type Acceso, type DatosDeAe,
 } from './permisos'
 
 const u = (id: string, over: Partial<Usuario> = {}): Usuario =>
@@ -131,5 +132,65 @@ describe('puedeEditarLead (un lead en onboarding se edita igual en el CRM)', () 
     expect(puedeEditarLead(ADMIN, { assigned_to: 'ana', lead_type: 'CLIENT' }, [])).toBe(true)
     expect(puedeEditarLead(SDR, { assigned_to: 'sdr' }, [])).toBe(true)
     expect(puedeEditarLead(SDR, { assigned_to: 'ana' }, [])).toBe(false)
+  })
+})
+
+/* El Account Executive (4/12/2026): espejo de crm_ae_puede() de la base. El AE de una SDR ve y
+   edita sus leads mientras estén en una etapa viva con `visible_para_ae`. */
+describe('Account Executive (espejo de crm_ae_puede)', () => {
+  const etapa = (id: string, over: Partial<CrmStage> = {}) =>
+    ({ id, label: id, value: 'CUSTOM', position: 1, deleted_at: null, visible_para_ae: false, ...over }) as CrmStage
+  const ETAPAS = new Map<string, CrmStage>([
+    ['nueva', etapa('nueva')],
+    ['demo', etapa('demo', { visible_para_ae: true })],
+    ['borrada', etapa('borrada', { visible_para_ae: true, deleted_at: '2026-12-01T00:00:00Z' })],
+    ['vieja', etapa('vieja', { visible_para_ae: undefined })],
+  ])
+  // ANA es AE de SDR; SDR, a su vez, es AE de BETO (una persona puede ser las dos cosas).
+  const AES = [{ sdr_id: 'sdr', ae_id: 'ana' }, { sdr_id: 'beto', ae_id: 'sdr' }]
+  const AE: DatosDeAe = { aes: AES, etapas: ETAPAS }
+
+  it('sdrsQueCubro: las SDR de las que soy AE; un inactivo o sin yo, ninguna', () => {
+    expect([...sdrsQueCubro(ANA, AES)]).toEqual(['sdr'])
+    expect([...sdrsQueCubro(SDR, AES)]).toEqual(['beto'])
+    expect(sdrsQueCubro(ADMIN, AES).size).toBe(0)
+    expect(sdrsQueCubro(u('ana', { activo: false }), AES).size).toBe(0)
+    expect(sdrsQueCubro(null, AES).size).toBe(0)
+  })
+  it('esAccountExecutive: si cubre a alguien', () => {
+    expect(esAccountExecutive(ANA, AES)).toBe(true)
+    expect(esAccountExecutive(ADMIN, AES)).toBe(false)
+  })
+  it('etapaVisibleParaAe: marcada y viva; sin la columna (undefined) o borrada, no', () => {
+    expect(etapaVisibleParaAe(ETAPAS.get('demo'))).toBe(true)
+    expect(etapaVisibleParaAe(ETAPAS.get('nueva'))).toBe(false)
+    expect(etapaVisibleParaAe(ETAPAS.get('borrada'))).toBe(false)
+    expect(etapaVisibleParaAe(ETAPAS.get('vieja'))).toBe(false)
+    expect(etapaVisibleParaAe(undefined)).toBe(false)
+  })
+  it('esLeadDeAe: el lead de una SDR que cubro, en una etapa del AE', () => {
+    expect(esLeadDeAe(ANA, { assigned_to: 'sdr', funnel_stage_id: 'demo' }, AE)).toBe(true)
+  })
+  it('esLeadDeAe: en una etapa anterior, sin etapa o en una borrada, no', () => {
+    expect(esLeadDeAe(ANA, { assigned_to: 'sdr', funnel_stage_id: 'nueva' }, AE)).toBe(false)
+    expect(esLeadDeAe(ANA, { assigned_to: 'sdr', funnel_stage_id: null }, AE)).toBe(false)
+    expect(esLeadDeAe(ANA, { assigned_to: 'sdr', funnel_stage_id: 'borrada' }, AE)).toBe(false)
+  })
+  it('esLeadDeAe: de una SDR que no cubro, o un lead mío, no (lo mío ya es mío)', () => {
+    expect(esLeadDeAe(ANA, { assigned_to: 'beto', funnel_stage_id: 'demo' }, AE)).toBe(false)
+    expect(esLeadDeAe(ANA, { assigned_to: 'ana', funnel_stage_id: 'demo' }, AE)).toBe(false)
+    expect(esLeadDeAe(u('ana', { activo: false }), { assigned_to: 'sdr', funnel_stage_id: 'demo' }, AE)).toBe(false)
+  })
+  it('puedeEditarLead: el AE edita el lead de su SDR en una etapa del AE, y nada más', () => {
+    expect(puedeEditarLead(ANA, { assigned_to: 'sdr', funnel_stage_id: 'demo' }, [], AE)).toBe(true)
+    expect(puedeEditarLead(ANA, { assigned_to: 'sdr', funnel_stage_id: 'nueva' }, [], AE)).toBe(false)
+    // Sin los datos del AE (quien no los pasa), la regla de siempre.
+    expect(puedeEditarLead(ANA, { assigned_to: 'sdr', funnel_stage_id: 'demo' }, [])).toBe(false)
+    // La SDR sigue editando lo suyo.
+    expect(puedeEditarLead(SDR, { assigned_to: 'sdr', funnel_stage_id: 'demo' }, [], AE)).toBe(true)
+  })
+  it('ser AE no abre la cartera entera: ni en carterasVisibles ni para «Ver como»', () => {
+    expect(carterasVisibles(ANA, USUARIOS, []).map(x => x.id)).toEqual(['ana'])
+    expect(puedeVerComo(ANA, USUARIOS, [])).toEqual([])
   })
 })

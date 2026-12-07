@@ -43,5 +43,11 @@ export function useVisibleAgents() {
     }, { replace: true })
   }, [setSearchParams, perspectivaId])
 
-  return { ...carteras, perspectivaId, selectedIds, setSelectedIds, canSeeOthers: visibles.length > 1 }
+  /* Un Account Executive (4/12/2026) ve como suyos los leads de sus SDR en etapas del AE: mientras
+     mire su propia cartera (no con «Ver como»), la lista los suma a los suyos. El lead sigue en la
+     cartera de la SDR, así que no es una cartera que se elija. Un SUPERADMIN no: ya ve todo. */
+  const conLeadsDeAe = carteras.esAe && !carteras.esSuperadmin && !!myId && perspectivaId === myId
+    && (selectedIds?.includes(myId) ?? false)
+
+  return { ...carteras, perspectivaId, selectedIds, setSelectedIds, canSeeOthers: visibles.length > 1, conLeadsDeAe }
 }

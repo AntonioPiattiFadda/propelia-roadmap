@@ -326,6 +326,17 @@ alter table public.crm_funnel_stages add column if not exists allows_tasks boole
 -- etapa. Default false: ninguna aparece hasta que se elige. Solo de pantalla.
 -- Migración `20261023164216_crm_funnel_stages_show_in_dashboard`.
 alter table public.crm_funnel_stages add column if not exists show_in_dashboard boolean not null default false;
+-- «La ve el Account Executive» (4/12/2026): con true, el AE de la SDR dueña del lead lo ve y lo
+-- edita mientras el lead esté en esta etapa (ver crm_ae_puede(), más abajo). Default false.
+-- Migración `20261204120000_crm_account_executives`, que además marcó «Demo agendada» y las vivas
+-- de después, sin Descartado. Acá se marcan solo si no hay ninguna marcada (un proyecto vacío no
+-- tiene etapas y no falla).
+alter table public.crm_funnel_stages add column if not exists visible_para_ae boolean not null default false;
+update public.crm_funnel_stages set visible_para_ae = true
+  where deleted_at is null and value <> 'DISCARDED'
+    and position >= (select min(position) from public.crm_funnel_stages
+                      where label = 'Demo agendada' and deleted_at is null)
+    and not exists (select 1 from public.crm_funnel_stages where visible_para_ae);
 
 create table if not exists public.crm_channels (
   id           uuid primary key default gen_random_uuid(),
@@ -459,12 +470,13 @@ alter table public.crm_leads add column if not exists recontact_at date;
 -- a cualquiera con write sobre la cartera. Migración `20261023135323_crm_leads_importante`.
 alter table public.crm_leads add column if not exists importante boolean not null default false;
 
--- Clasificación del Dashboard (3/12/2026, por pedido): verde, amarillo o rojo desde la fila, del
--- equipo; null = sin marcar. Migración `20261203145833_crm_leads_semaforo`.
-alter table public.crm_leads add column if not exists semaforo text;
+-- Clasificación del Dashboard (3/12/2026, por pedido): verde, amarillo y/o rojo desde la fila
+-- (multiselect desde el 4/12/2026), del equipo; null = sin marcar. Migración
+-- `20261203145833_crm_leads_semaforo`.
+alter table public.crm_leads add column if not exists semaforo text[];
 alter table public.crm_leads drop constraint if exists crm_leads_semaforo_check;
 alter table public.crm_leads add constraint crm_leads_semaforo_check
-  check (semaforo is null or semaforo in ('verde', 'amarillo', 'rojo'));
+  check (semaforo is null or semaforo <@ array['verde', 'amarillo', 'rojo']::text[]);
 
 -- Leads de prueba (5/11/2026, por pedido): con `solo_para`, el lead y lo que cuelga de él lo ve
 -- solo esa persona. Lo cortan la policy restrictiva crm_leads_solo_para, crm_puede_lead() y
@@ -721,6 +733,22 @@ drop trigger if exists crm_data_access_set_updated_at on public.crm_data_access;
 create trigger crm_data_access_set_updated_at before update on public.crm_data_access
   for each row execute function public.set_updated_at();
 
+-- ---------- crm_account_executives: el AE de cada SDR ----------
+-- (4/12/2026, por pedido; migración `20261204120000_crm_account_executives`). Ser AE es una
+-- relación, no un rol: `users.rol` sigue SUPERADMIN/SDR. Muchos a muchos, y una persona puede ser
+-- SDR de lo suyo y AE de otra. El AE ve y edita los leads de su SDR mientras estén en una etapa con
+-- `visible_para_ae` (crm_ae_puede()); el lead sigue en la cartera de la SDR. Lo lee cualquier
+-- usuario activo y lo escribe solo un SUPERADMIN (desde /equipo).
+create table if not exists public.crm_account_executives (
+  sdr_id     uuid not null references public.users(id) on delete cascade,
+  ae_id      uuid not null references public.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (sdr_id, ae_id),
+  constraint crm_account_executives_no_self check (sdr_id <> ae_id)
+);
+create index if not exists crm_account_executives_ae_idx on public.crm_account_executives (ae_id);
+-- Su RLS va con la de crm_data_access, más abajo (llama a crm_es_superadmin()).
+
 -- ---------- Las funciones de permiso ----------
 -- Todas las policies llaman a estas: la regla vive en un lugar, como es_usuario(). Son
 -- security definer porque leen `users` y `crm_data_access`; con invoker quedarían atadas a las
@@ -742,11 +770,26 @@ returns boolean language sql stable security definer set search_path to 'public'
     ), false);
 $$;
 
--- Lo mismo a través de la cartera del lead. Un lead que no existe no se puede nada.
+-- El Account Executive (4/12/2026, migración `20261204120000_crm_account_executives`): quien es AE
+-- de `p_owner` ve Y edita sus leads mientras estén en una etapa viva con `visible_para_ae`. Va por
+-- fila; las de leer de una vez son crm_sdrs_que_cubro() y crm_etapas_para_ae(), más abajo.
+create or replace function public.crm_ae_puede(p_owner uuid, p_stage uuid)
+returns boolean language sql stable security definer set search_path to 'public' as $$
+  select public.es_usuario() and coalesce(
+    exists (select 1 from public.crm_account_executives e
+             where e.ae_id = auth.uid() and e.sdr_id = p_owner)
+    and exists (select 1 from public.crm_funnel_stages s
+                 where s.id = p_stage and s.visible_para_ae and s.deleted_at is null),
+    false);
+$$;
+
+-- Lo mismo a través de la cartera del lead (y, desde el 4/12/2026, como AE). Un lead que no
+-- existe no se puede nada.
 create or replace function public.crm_puede_lead(p_lead_id uuid, p_nivel text)
 returns boolean language sql stable security definer set search_path to 'public' as $$
   select coalesce(
-    (select public.crm_puede(l.assigned_to, p_nivel)
+    (select (public.crm_puede(l.assigned_to, p_nivel)
+             or public.crm_ae_puede(l.assigned_to, l.funnel_stage_id))
             and (l.solo_para is null or l.solo_para = auth.uid())
        from public.crm_leads l where l.id = p_lead_id),
     false);
@@ -761,7 +804,8 @@ returns boolean language sql stable security definer set search_path to 'public'
     select 1 from public.crm_leads l
     where l.client_id = p_client_id and l.deleted_at is null
       and (l.solo_para is null or l.solo_para = auth.uid())
-      and public.crm_puede(l.assigned_to, p_nivel));
+      and (public.crm_puede(l.assigned_to, p_nivel)
+           or public.crm_ae_puede(l.assigned_to, l.funnel_stage_id)));
 $$;
 
 -- Lo mismo, pero de una vez por consulta (24/11/2026, migración
@@ -780,12 +824,29 @@ returns uuid[] language sql stable security definer set search_path to 'public' 
   end;
 $$;
 
+-- Las SDR de las que quien consulta es AE, y las etapas vivas que ve un AE (4/12/2026): la regla de
+-- crm_ae_puede() de una vez por consulta.
+create or replace function public.crm_sdrs_que_cubro()
+returns uuid[] language sql stable security definer set search_path to 'public' as $$
+  select case when not public.es_usuario() then '{}'::uuid[]
+    else array(select e.sdr_id from public.crm_account_executives e where e.ae_id = auth.uid())
+  end;
+$$;
+
+create or replace function public.crm_etapas_para_ae()
+returns uuid[] language sql stable security definer set search_path to 'public' as $$
+  select array(select s.id from public.crm_funnel_stages s where s.visible_para_ae and s.deleted_at is null);
+$$;
+
 -- `crm_puede_lead(id, 'read')` para todos los leads de una vez (sin mirar `deleted_at`, como aquella).
 create or replace function public.crm_leads_que_leo()
 returns setof uuid language sql stable security definer set search_path to 'public' as $$
   select l.id from public.crm_leads l
   where (l.solo_para is null or l.solo_para = (select auth.uid()))
-    and ((select public.crm_es_superadmin()) or l.assigned_to = any((select public.crm_carteras_que_leo())::uuid[]));
+    and ((select public.crm_es_superadmin())
+         or l.assigned_to = any((select public.crm_carteras_que_leo())::uuid[])
+         or (l.assigned_to = any((select public.crm_sdrs_que_cubro())::uuid[])
+             and l.funnel_stage_id = any((select public.crm_etapas_para_ae())::uuid[])));
 $$;
 
 -- `crm_puede_cliente(id, 'read')` para todos los clientes de una vez.
@@ -794,9 +855,18 @@ returns setof uuid language sql stable security definer set search_path to 'publ
   select distinct l.client_id from public.crm_leads l
   where l.deleted_at is null
     and (l.solo_para is null or l.solo_para = (select auth.uid()))
-    and ((select public.crm_es_superadmin()) or l.assigned_to = any((select public.crm_carteras_que_leo())::uuid[]));
+    and ((select public.crm_es_superadmin())
+         or l.assigned_to = any((select public.crm_carteras_que_leo())::uuid[])
+         or (l.assigned_to = any((select public.crm_sdrs_que_cubro())::uuid[])
+             and l.funnel_stage_id = any((select public.crm_etapas_para_ae())::uuid[])));
 $$;
 
+revoke execute on function public.crm_ae_puede(uuid, uuid) from public, anon;
+revoke execute on function public.crm_sdrs_que_cubro() from public, anon;
+revoke execute on function public.crm_etapas_para_ae() from public, anon;
+grant execute on function public.crm_ae_puede(uuid, uuid) to authenticated;
+grant execute on function public.crm_sdrs_que_cubro() to authenticated;
+grant execute on function public.crm_etapas_para_ae() to authenticated;
 revoke execute on function public.crm_carteras_que_leo() from public, anon;
 revoke execute on function public.crm_leads_que_leo() from public, anon;
 revoke execute on function public.crm_clientes_que_leo() from public, anon;
@@ -855,12 +925,19 @@ end $$;
 drop policy if exists crm_leads_insertar on public.crm_leads;
 drop policy if exists crm_leads_editar on public.crm_leads;
 drop policy if exists crm_leads_borrar on public.crm_leads;
+-- Leer y editar suman al AE (4/12/2026): el lead de una SDR que cubre, mientras esté en una etapa
+-- con `visible_para_ae`, antes y después del cambio (no lo puede sacar de esas etapas ni
+-- descartarlo: eso lo hace la SDR o un SUPERADMIN). Alta y borrado, sin AE.
 create policy crm_leads_leer on public.crm_leads for select
-  using ((select public.crm_es_superadmin()) or assigned_to = any((select public.crm_carteras_que_leo())::uuid[]));
+  using ((select public.crm_es_superadmin())
+         or assigned_to = any((select public.crm_carteras_que_leo())::uuid[])
+         or (assigned_to = any((select public.crm_sdrs_que_cubro())::uuid[])
+             and funnel_stage_id = any((select public.crm_etapas_para_ae())::uuid[])));
 create policy crm_leads_insertar on public.crm_leads for insert
   with check (public.crm_puede(assigned_to, 'write'));
 create policy crm_leads_editar on public.crm_leads for update
-  using (public.crm_puede(assigned_to, 'write')) with check (public.crm_puede(assigned_to, 'write'));
+  using (public.crm_puede(assigned_to, 'write') or public.crm_ae_puede(assigned_to, funnel_stage_id))
+  with check (public.crm_puede(assigned_to, 'write') or public.crm_ae_puede(assigned_to, funnel_stage_id));
 create policy crm_leads_borrar on public.crm_leads for delete
   using (public.crm_puede(assigned_to, 'write'));
 -- Leads de prueba: restrictiva, se suma con AND a las dos de arriba (ver `solo_para`).
@@ -958,6 +1035,23 @@ create policy crm_data_access_leer on public.crm_data_access for select using (
   (public.es_usuario() and viewer_id = auth.uid()) or public.crm_es_superadmin());
 create policy crm_data_access_escribir on public.crm_data_access for all
   using (public.crm_es_superadmin()) with check (public.crm_es_superadmin());
+
+-- crm_account_executives: lo lee cualquier usuario activo (el front sabe así quién es AE); solo un
+-- SUPERADMIN agrega o saca un par. Sin update: un par se crea o se borra.
+alter table public.crm_account_executives enable row level security;
+drop policy if exists crm_account_executives_leer on public.crm_account_executives;
+create policy crm_account_executives_leer on public.crm_account_executives for select to authenticated
+  using ((select public.es_usuario()));
+drop policy if exists crm_account_executives_insertar on public.crm_account_executives;
+create policy crm_account_executives_insertar on public.crm_account_executives for insert to authenticated
+  with check ((select public.crm_es_superadmin()));
+drop policy if exists crm_account_executives_borrar on public.crm_account_executives;
+create policy crm_account_executives_borrar on public.crm_account_executives for delete to authenticated
+  using ((select public.crm_es_superadmin()));
+revoke all on public.crm_account_executives from public, anon, authenticated;
+grant select, insert, delete on public.crm_account_executives to authenticated;
+-- La restrictiva del conector la pone oauth_guard_apply(), al final del archivo (la migración la
+-- puso a mano solo en esta tabla, ver 20261119181855_crm_call_gaps).
 
 -- ---------- Realtime ----------
 -- crm_data_access: si te dan o te sacan acceso, la pantalla se entera. crm_clients: editar la

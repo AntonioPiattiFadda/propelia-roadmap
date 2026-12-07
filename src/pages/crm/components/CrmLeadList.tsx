@@ -32,7 +32,7 @@ import { useActualizarLead, useReasignar } from '../hooks/useLeadMutaciones'
 import { useObjetivos } from '../hooks/useObjetivos'
 import { useVisibleAgents } from '../hooks/useVisibleAgents'
 import { nombreDe, puedeMarcarImportante } from '../lib/permisos'
-import { escribirResumen, hayEtapasEnElDashboard, leadsImportantes } from '../lib/resumen'
+import { escribirResumen, hayEtapasEnElDashboard, leadsDelAe, leadsImportantes } from '../lib/resumen'
 import type { ReassignCandidate } from '../lib/reassignCollisions'
 import type { CrmLeadRow, CrmStage, CrmTask, Usuario } from '../types'
 import { BulkActionBar } from './BulkActionBar'
@@ -73,9 +73,6 @@ type RenglonProps = {
   hoy: string
   /** Con el filtro «Tareas» puesto, la tarea reemplaza a teléfono y última actividad. */
   modoTareas: boolean
-  /** En el Dashboard, la fila entera va en rojo: el lead tiene alguna tarea vencida (1/12/2026) o
-   *  sigue «Pendiente» de gestión hoy (3/12/2026), las dos por pedido. */
-  enRojo?: boolean
   /** En el Dashboard: si un SUPERADMIN abrió el lead hoy. Sin él (fuera del Dashboard), no hay columna. */
   gestion?: 'pendiente' | 'gestionado'
   /** En el Dashboard: la clasificación verde/amarillo/rojo (3/12/2026). Va con la columna de gestión. */
@@ -170,6 +167,23 @@ function TareaAgendada({ proxima, hoy }: { proxima: ProximaTarea | undefined; ho
   )
 }
 
+/* La tarea en el Dashboard (4/12/2026, por pedido), al lado de «Gestión»: una pastilla roja «Tarea
+   vencida» si la próxima ya venció; si no, verde con su vencimiento. Sin tarea, dicho en gris. */
+function PastillaDeTarea({ proxima, hoy }: { proxima: ProximaTarea | undefined; hoy: string }) {
+  if (!proxima) return <span className="whitespace-nowrap text-[12.5px] text-muted-foreground">Sin tarea</span>
+  const t = proxima.tarea
+  const vencida = estaVencida(t, hoy)
+  const mas = proxima.pendientes - 1
+  const cuando = t.due_date == null ? 'Sin fecha' : rotuloConHora(fmtDueLabel(t.due_date, hoy), t.due_date, t.due_time)
+  return (
+    <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-[3px] text-[12px] font-semibold tabular-nums',
+      vencida ? 'bg-(--danger) text-white' : 'bg-(--success-soft) [color:var(--success-strong)]')}
+      title={`${t.title} · ${vencida ? `Vencía ${cuando}` : cuando}${mas > 0 ? ` (+${mas} más)` : ''}`}>
+      {vencida ? 'Tarea vencida' : cuando}
+    </span>
+  )
+}
+
 // Los portales (popovers, menús) burbujean por el árbol de React aunque su DOM viva afuera: sin
 // este corte, un clic adentro del menú de acciones abriría el lead. Y la casilla de selección
 // vive adentro de un `data-row-actions`: su clic lo atiende ella, no el renglón (si no, marcaría
@@ -179,11 +193,13 @@ function clicDelRenglon(e: React.MouseEvent<HTMLElement>): boolean {
   return e.currentTarget.contains(target) && !target.closest('[data-row-actions]')
 }
 
-function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, enRojo: vencida, gestion, semaforo, diasDemo, divisor, ultimo, estrella }: RenglonProps) {
+function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, gestion, semaforo, diasDemo, divisor, ultimo, estrella }: RenglonProps) {
   // Gestión, clasificación y días desde la demo van juntas, justo a la derecha del teléfono (3/12/2026, por pedido).
+  // La tarea va pegada a la derecha de «Gestión» (4/12/2026, por pedido), salvo con «Tareas», que tiene las suyas.
   const deGestion = gestion && (
     <>
       <td className="px-[18px] py-[11px]"><PastillaDeGestion gestion={gestion} /></td>
+      {!modoTareas && <td className="px-[18px] py-[11px]"><PastillaDeTarea proxima={proxima} hoy={hoy} /></td>}
       <td className="px-[18px] py-[11px]" data-row-actions>{semaforo}</td>
       <td className="px-[18px] py-[11px] text-center"><DiasDesdeLaDemo dias={diasDemo ?? null} /></td>
     </>
@@ -197,7 +213,7 @@ function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion
         else onAbrir(lead.id)
       }}
       className={cn('cursor-pointer transition-colors [border-bottom:1px_solid_var(--line-soft)] hover:bg-secondary/40',
-        ultimo && 'bg-primary/5', vencida && 'bg-(--danger-soft) hover:bg-(--danger-soft)',
+        ultimo && 'bg-primary/5',
         divisor && '[border-top:2px_solid_var(--line-strong)]')}
     >
       <td className={cn(seleccion ? 'px-3.5 py-[11px]' : 'p-0')} data-row-actions>
@@ -206,7 +222,7 @@ function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion
         ) : (
           // El riel de siempre, en el color de la marca para el último lead abierto.
           <span aria-hidden className="block h-[44px] w-[4px] rounded-r-[3px]"
-            style={{ background: vencida ? 'var(--danger)' : ultimo ? RIEL_ULTIMO : 'var(--line-soft)' }} />
+            style={{ background: ultimo ? RIEL_ULTIMO : 'var(--line-soft)' }} />
         )}
       </td>
       {estrella && <td className="w-[36px] py-[11px] pl-1.5 pr-0" data-row-actions>{estrella}</td>}
@@ -240,7 +256,7 @@ function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion
             title={lead.ultima_actividad_at ? fmtShortDate(lead.ultima_actividad_at) : undefined}>
             {fmtUltimaActividad(lead.ultima_actividad_at)}
           </td>
-          <td className="px-[18px] py-[11px]"><TareaAgendada proxima={proxima} hoy={hoy} /></td>
+          {!gestion && <td className="px-[18px] py-[11px]"><TareaAgendada proxima={proxima} hoy={hoy} /></td>}
         </>
       )}
       <td className="px-2 py-[11px] text-right" data-row-actions>{acciones}</td>
@@ -250,7 +266,7 @@ function LeadRow({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion
 
 /** El mismo renglón en el teléfono: empresa arriba, etapa abajo (con «Tareas», además
  *  la próxima tarea y cuándo vence). */
-function LeadCard({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, enRojo: vencida, gestion, semaforo, diasDemo, divisor, ultimo, estrella }: RenglonProps) {
+function LeadCard({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccion, proxima, hoy, modoTareas, gestion, semaforo, diasDemo, divisor, ultimo, estrella }: RenglonProps) {
   return (
     <div
       role="button"
@@ -264,10 +280,9 @@ function LeadCard({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccio
       // Solo el Enter de la tarjeta misma: el de un botón interno (el menú de acciones) burbujea hasta acá.
       onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget && !seleccion) onAbrir(lead.id) }}
       className={cn('flex flex-col gap-2 px-3 py-3 [border-bottom:1px_solid_var(--line-soft)]',
-        vencida ? 'bg-(--danger-soft)' : ultimo ? 'bg-primary/5' : 'bg-card',
+        ultimo ? 'bg-primary/5' : 'bg-card',
         divisor && '[border-top:2px_solid_var(--line-strong)]')}
-      style={vencida ? { boxShadow: 'inset 3px 0 0 var(--danger)' }
-        : ultimo ? { boxShadow: `inset 3px 0 0 ${RIEL_ULTIMO}` } : undefined}
+      style={ultimo ? { boxShadow: `inset 3px 0 0 ${RIEL_ULTIMO}` } : undefined}
     >
       <div className="flex items-center gap-2.5">
         {seleccion && (
@@ -287,8 +302,9 @@ function LeadCard({ lead, etapa, responsable, esMio, onAbrir, acciones, seleccio
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <StageBadge etapa={etapa} />
-        {modoTareas ? <VenceTarea proxima={proxima} hoy={hoy} /> : <TareaAgendada proxima={proxima} hoy={hoy} />}
+        {modoTareas ? <VenceTarea proxima={proxima} hoy={hoy} /> : !gestion && <TareaAgendada proxima={proxima} hoy={hoy} />}
         {gestion && <PastillaDeGestion gestion={gestion} />}
+        {gestion && !modoTareas && <PastillaDeTarea proxima={proxima} hoy={hoy} />}
         {semaforo && <span data-row-actions>{semaforo}</span>}
         {diasDemo != null && <span className="text-[12px] text-(--fg-muted)">Demo hace {diasDemo} d</span>}
       </div>
@@ -303,10 +319,13 @@ const BUSCADOR = 'buscador'
 const ESTRELLA = 'estrella'
 const conEstrella = (headers: string[]) => [headers[0], ESTRELLA, ...headers.slice(1)]
 /** «Gestión» (1/12/2026) y «Clasificación» (3/12/2026): solo en el Dashboard, justo a la derecha
- *  del teléfono (con «Tareas», que no lo tiene, a la derecha del lead). */
+ *  del teléfono (con «Tareas», que no lo tiene, a la derecha del lead). «Tarea» se muda a la derecha
+ *  de «Gestión» (4/12/2026, por pedido). */
 const conGestion = (headers: string[]) => {
-  const i = headers.includes('Teléfono') ? headers.indexOf('Teléfono') : headers.indexOf(BUSCADOR)
-  return [...headers.slice(0, i + 1), 'Gestión', 'Clasificación', 'Días desde la demo', ...headers.slice(i + 1)]
+  const conTarea = headers.includes('Tarea')
+  const resto = headers.filter(h => h !== 'Tarea')
+  const i = resto.includes('Teléfono') ? resto.indexOf('Teléfono') : resto.indexOf(BUSCADOR)
+  return [...resto.slice(0, i + 1), 'Gestión', ...(conTarea ? ['Tarea'] : []), 'Clasificación', 'Días desde la demo', ...resto.slice(i + 1)]
 }
 const HEADERS = ['', BUSCADOR, 'Teléfono', 'Estado', 'Última actividad', 'Tarea', '']
 const HEADERS_TAREAS = ['', BUSCADOR, 'Estado', 'Tarea pendiente', 'Vence', '']
@@ -321,7 +340,8 @@ const TITULO_DE_ORDEN: Record<OrdenLeads, string> = {
 }
 
 /** `resumen`: el filtro «Dashboard» de un SUPERADMIN (`muestraResumen`): la lista parte de los
- *  importantes de todas las carteras. `conDashboard`: si se ofrece el chip (SUPERADMIN, sin «Ver como»).
+ *  importantes de todas las carteras. Para un Account Executive (4/12/2026), de sus leads y los de sus
+ *  SDR en etapas del AE (`leadsDelAe`). `conDashboard`: si se ofrece el chip (SUPERADMIN o AE, sin «Ver como»).
  *  `conCarteras`: si se ofrece el selector de carteras en los filtros (sin «Ver como»: ahí la vista es
  *  la cartera de quien se mira). */
 export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras = false }: {
@@ -365,8 +385,12 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
   const overdueLeadIds = useMemo(() => idsConTareasVencidas(tareas, hoy), [tareas, hoy])
   const leadIdsParaHoy = useMemo(() => idsConTareasParaHoy(tareas, hoy), [tareas, hoy])
   const proximas = useMemo(() => proximaTareaPorLead(tareas), [tareas])
+  // El Dashboard de un Account Executive (4/12/2026) es el mismo, con sus leads y los de sus SDR en
+  // etapas del AE, y sin lo que es del SUPERADMIN (estrella, «Gestión», «Clasificación», «Días desde
+  // la demo»). `resumenSa` es el de siempre.
+  const resumenSa = resumen && agentes.esSuperadmin
   // La columna «Gestión» del Dashboard (1/12/2026): qué leads abrió hoy un SUPERADMIN.
-  const gestionQ = useGestionDelDia(hoy, resumen)
+  const gestionQ = useGestionDelDia(hoy, resumenSa)
   const leadIdsConTareas = useMemo(() => new Set(proximas.keys()), [proximas])
   // Las tareas son de cada uno (4/11/2026, por pedido): la obligación de «Seguimiento» («Pendiente
   // agendar tarea») y el Dashboard miran solo las del «yo» de pantalla (el tuyo, o el de «Ver como»;
@@ -394,10 +418,14 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
   // los importantes de todas las carteras (estrella o etapa con «Dashboard: Sí»), ordenados por
   // estado, y se pintan como cualquier lead. Los demás filtros y el orden se aplican encima.
   const deCarteras = useMemo(
-    () => (resumen
+    () => (resumenSa
       ? leadsImportantes(leadsQ.data ?? SIN_LEADS, proximasMias, cat.etapasPorId, 'estado')
-      : leadsDeCarteras(leadsQ.data ?? SIN_LEADS, carteras ?? SIN_IDS)),
-    [resumen, leadsQ.data, carteras, proximasMias, cat.etapasPorId])
+      : resumen
+        ? leadsDelAe(leadsQ.data ?? SIN_LEADS, proximasMias, cat.etapasPorId, agentes.myId, agentes.sdrsCubiertas, 'estado')
+        // Un AE mirando su cartera ve también los leads de sus SDR en etapas del AE (useVisibleAgents).
+        : leadsDeCarteras(leadsQ.data ?? SIN_LEADS, carteras ?? SIN_IDS, agentes.conLeadsDeAe ? agentes.esLeadDeAe : undefined)),
+    [resumen, resumenSa, leadsQ.data, carteras, proximasMias, cat.etapasPorId, agentes.myId, agentes.sdrsCubiertas,
+      agentes.conLeadsDeAe, agentes.esLeadDeAe])
   // El orden (el chip «Ordenar» o las cabeceras de la tabla): última actividad, estado o tarea (por
   // vencimiento). Sin elegir, con «Tareas» va por la próxima tarea (lo vencido arriba). Las flechas
   // del dialog recorren `visibles`, así que siguen este orden solas.
@@ -429,12 +457,13 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
       : new Set<string>()),
     [resumen, ordenVigente, visibles, cat.etapasPorId])
   // «Días desde la demo» del Dashboard: la última demo realizada de cada lead.
-  const demosPasadasQ = useDemosPasadas(resumen)
+  const demosPasadasQ = useDemosPasadas(resumenSa)
   const ultimaDemo = useMemo(() => ultimaDemoPorLead(demosPasadasQ.data ?? [], new Date()), [demosPasadasQ.data])
   // Solo SUPERADMIN ve (y toca) la columna de la estrella: un SDR no sabe ni que existe.
-  const puedeMarcar = puedeMarcarImportante(agentes.yo)
+  // En el Dashboard no va (4/12/2026, por pedido): se marca desde la lista.
+  const puedeMarcar = puedeMarcarImportante(agentes.yo) && !resumen
   const headersSinGestion = filtros.conTareas ? HEADERS_TAREAS : HEADERS
-  const headersBase = resumen ? conGestion(headersSinGestion) : headersSinGestion
+  const headersBase = resumenSa ? conGestion(headersSinGestion) : headersSinGestion
   const headers = puedeMarcar ? conEstrella(headersBase) : headersBase
   // En columnas, las etapas elegidas en «Estado» dicen qué columnas se ven (agruparPorEtapa).
   const columnas = useMemo(
@@ -493,18 +522,15 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
     proxima: proximas.get(lead.id),
     hoy,
     modoTareas: filtros.conTareas,
-    // «Pendiente» pinta la fila recién con la fila del día leída: mientras carga no se sabe.
-    enRojo: resumen && (overdueLeadIds.has(lead.id)
-      || (gestionQ.data !== undefined && !estaGestionado(gestionQ.data, lead.id))),
-    gestion: resumen ? (estaGestionado(gestionQ.data, lead.id) ? 'gestionado' : 'pendiente') : undefined,
-    semaforo: resumen ? <SemaforoDelLead lead={lead} /> : undefined,
-    diasDemo: resumen ? (() => { const d = ultimaDemo.get(lead.id); return d ? diasEntre(d, new Date()) : null })() : undefined,
+    gestion: resumenSa ? (estaGestionado(gestionQ.data, lead.id) ? 'gestionado' : 'pendiente') : undefined,
+    semaforo: resumenSa ? <SemaforoDelLead lead={lead} /> : undefined,
+    diasDemo: resumenSa ? (() => { const d = ultimaDemo.get(lead.id); return d ? diasEntre(d, new Date()) : null })() : undefined,
     divisor: divisores.has(lead.id),
     ultimo: lead.id === ultimoLeadId,
     estrella: puedeMarcar ? <EstrellaImportante lead={lead} /> : undefined,
   })
   const fichaDe = (lead: CrmLeadRow): FichaProps => {
-    const { etapa: _etapa, proxima: _proxima, hoy: _hoy, modoTareas: _modo, enRojo: _enRojo, gestion: _gestion, semaforo: _semaforo, diasDemo: _diasDemo, divisor: _divisor, ultimo: _ultimo, estrella: _estrella, ...resto } = propsDe(lead)
+    const { etapa: _etapa, proxima: _proxima, hoy: _hoy, modoTareas: _modo, gestion: _gestion, semaforo: _semaforo, diasDemo: _diasDemo, divisor: _divisor, ultimo: _ultimo, estrella: _estrella, ...resto } = propsDe(lead)
     return {
       ...resto,
       pendientes: proximas.get(lead.id)?.pendientes ?? 0,
@@ -646,7 +672,9 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
 
   // El número del chip: cuántos importantes hay, prendido o no (como el resto de los chips).
   const cantidadDashboard = resumen ? deCarteras.length
-    : conDashboard ? leadsImportantes(leadsQ.data ?? SIN_LEADS, proximasMias, cat.etapasPorId).length : 0
+    : !conDashboard ? 0
+      : agentes.esSuperadmin ? leadsImportantes(leadsQ.data ?? SIN_LEADS, proximasMias, cat.etapasPorId).length
+        : leadsDelAe(leadsQ.data ?? SIN_LEADS, proximasMias, cat.etapasPorId, agentes.myId, agentes.sdrsCubiertas).length
   const alternarDashboard = () =>
     setSearchParams(prev => escribirResumen(escribirLeadAbierto(prev, null), !resumen), { replace: true })
 
@@ -687,7 +715,9 @@ export function CrmLeadList({ resumen = false, conDashboard = false, conCarteras
         <div className="px-4 py-12 text-center">
           <p className="text-[15px] font-semibold text-foreground">No hay leads en el Dashboard.</p>
           <p className="mt-1 text-[13px] text-(--fg-2)">
-            {hayEtapasEnElDashboard(cat.etapasPorId.values())
+            {!resumenSa
+              ? 'Ni tus leads ni los de tus SDR están en una etapa del Account Executive (Demo agendada y las de después).'
+              : hayEtapasEnElDashboard(cat.etapasPorId.values())
               ? 'Ninguno en las etapas elegidas ni con estrella (☆).'
               : 'Elegí las etapas en la configuración del funnel (columna «Dashboard: Sí») o marcá leads con la estrella (☆).'}
           </p>

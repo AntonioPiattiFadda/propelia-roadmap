@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CrmLeadRow, CrmMeeting, CrmStage } from '../types'
 import {
   RESUMEN_PARAM, escribirResumen, fijarResumenEnLaUrl, hayEtapasEnElDashboard,
-  eventosDeGoogleSueltos, invitacionesSinAceptar, leadsImportantes, muestraResumen, reunionesMias, reunionesPorDia,
+  eventosDeGoogleSueltos, invitacionesSinAceptar, leadsDelAe, leadsImportantes, muestraResumen, reunionesMias, reunionesPorDia,
   seguimientoDelLead,
 } from './resumen'
 import type { ProximaTarea } from './tareas'
@@ -10,6 +10,7 @@ import type { ProximaTarea } from './tareas'
 const params = (qs: string) => new URLSearchParams(qs)
 const SA = { esSuperadmin: true, como: false }
 const SDR = { esSuperadmin: false, como: false }
+const AE = { esSuperadmin: false, esAe: true, como: false }
 
 describe('muestraResumen', () => {
   it('un SUPERADMIN que entra a /crm pelado ve el resumen', () => {
@@ -30,6 +31,21 @@ describe('muestraResumen', () => {
   it('el parámetro explícito gana sobre todo lo demás', () => {
     expect(muestraResumen(params(`${RESUMEN_PARAM}=0`), SA)).toBe(false)
     expect(muestraResumen(params(`${RESUMEN_PARAM}=1&lead=l1`), SA)).toBe(true)
+  })
+})
+
+describe('muestraResumen para un Account Executive (4/12/2026)', () => {
+  it('lo ve cuando lo pide (el chip «Dashboard»), no al entrar pelado: sigue llegando a la lista', () => {
+    expect(muestraResumen(params(''), AE)).toBe(false)
+    expect(muestraResumen(params(`${RESUMEN_PARAM}=1`), AE)).toBe(true)
+    expect(muestraResumen(params(`${RESUMEN_PARAM}=1&lead=l1`), AE)).toBe(true)
+    expect(muestraResumen(params(`${RESUMEN_PARAM}=0`), AE)).toBe(false)
+  })
+  it('con «Ver como», nunca', () => {
+    expect(muestraResumen(params(`${RESUMEN_PARAM}=1`), { ...AE, como: true })).toBe(false)
+  })
+  it('no fija nada en la URL (eso es del SUPERADMIN)', () => {
+    expect(fijarResumenEnLaUrl(params(''), AE)).toBeNull()
   })
 })
 
@@ -228,5 +244,37 @@ describe('eventosDeGoogleSueltos', () => {
       ['2026-10-23', ['dia', 'con-hora']],
       ['2026-10-24', ['m']],
     ])
+  })
+})
+
+describe('leadsDelAe (el Dashboard de un Account Executive, 4/12/2026)', () => {
+  const etapas = new Map([
+    ['nuevo', etapa('nuevo', { position: 1 })],
+    ['demo', etapa('demo', { position: 3, visible_para_ae: true })],
+    ['realizada', etapa('realizada', { position: 4, visible_para_ae: true })],
+    ['desc', etapa('desc', { value: 'DISCARDED', is_out_of_funnel: true, position: 9 })],
+  ])
+  const sdrs = new Set(['sdr'])
+  const de = (id: string, assigned_to: string, funnel_stage_id: string, extra: Partial<CrmLeadRow> = {}) =>
+    lead(id, { assigned_to, funnel_stage_id, importante: false, ...extra })
+
+  it('los de mis SDR y los míos, en etapas del AE; nada más', () => {
+    const leads = [
+      de('suyo-demo', 'sdr', 'demo'), de('suyo-nuevo', 'sdr', 'nuevo'),
+      de('mio-realizada', 'ana', 'realizada'), de('mio-nuevo', 'ana', 'nuevo'),
+      de('ajeno-demo', 'otro', 'demo'), de('suyo-desc', 'sdr', 'desc'),
+      de('suyo-borrado', 'sdr', 'demo', { deleted_at: '2026-12-01T00:00:00Z' }),
+      // La estrella no cuenta acá: es del SUPERADMIN.
+      de('estrella', 'sdr', 'nuevo', { importante: true }),
+    ]
+    expect(leadsDelAe(leads, new Map(), etapas, 'ana', sdrs).map(l => l.id)).toEqual(['suyo-demo', 'mio-realizada'])
+  })
+  it('por estado, como el del SUPERADMIN', () => {
+    const leads = [de('r', 'sdr', 'realizada'), de('d', 'ana', 'demo')]
+    expect(leadsDelAe(leads, new Map(), etapas, 'ana', sdrs).map(l => l.id)).toEqual(['d', 'r'])
+  })
+  it('sin la columna en la base (undefined) no hay ninguno', () => {
+    const sinColumna = new Map([['demo', etapa('demo')]])
+    expect(leadsDelAe([de('d', 'sdr', 'demo')], new Map(), sinColumna, 'ana', sdrs)).toEqual([])
   })
 })

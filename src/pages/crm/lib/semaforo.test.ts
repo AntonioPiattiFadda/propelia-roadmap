@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inicioDeCadaEtapa, leerSemaforo, semaforoAlTocar, SEMAFOROS } from './semaforo'
+import { inicioDeCadaEtapa, leerSemaforos, semaforosAlTocar, SEMAFOROS } from './semaforo'
 
 describe('SEMAFOROS', () => {
   it('goes green, yellow, red', () => {
@@ -7,25 +7,36 @@ describe('SEMAFOROS', () => {
   })
 })
 
-describe('leerSemaforo', () => {
-  it('keeps only the three known colours', () => {
-    expect(leerSemaforo('verde')).toBe('verde')
-    expect(leerSemaforo('amarillo')).toBe('amarillo')
-    expect(leerSemaforo('rojo')).toBe('rojo')
-    expect(leerSemaforo('azul')).toBeNull()
-    expect(leerSemaforo(null)).toBeNull()
-    expect(leerSemaforo(undefined)).toBeNull()
+describe('leerSemaforos', () => {
+  it('keeps only the known colours, once each, in green-yellow-red order', () => {
+    expect(leerSemaforos(['rojo', 'verde'])).toEqual(['verde', 'rojo'])
+    expect(leerSemaforos(['amarillo', 'azul', 'amarillo'])).toEqual(['amarillo'])
+  })
+
+  it('reads a single colour string as that colour', () => {
+    expect(leerSemaforos('rojo')).toEqual(['rojo'])
+  })
+
+  it('reads anything else as nothing marked', () => {
+    expect(leerSemaforos(null)).toEqual([])
+    expect(leerSemaforos(undefined)).toEqual([])
+    expect(leerSemaforos('azul')).toEqual([])
+    expect(leerSemaforos(42)).toEqual([])
   })
 })
 
-describe('semaforoAlTocar', () => {
-  it('sets the touched colour', () => {
-    expect(semaforoAlTocar(null, 'rojo')).toBe('rojo')
-    expect(semaforoAlTocar('verde', 'amarillo')).toBe('amarillo')
+describe('semaforosAlTocar', () => {
+  it('adds the touched colour and keeps the others', () => {
+    expect(semaforosAlTocar([], 'rojo')).toEqual(['rojo'])
+    expect(semaforosAlTocar(['rojo'], 'verde')).toEqual(['verde', 'rojo'])
   })
 
-  it('clears it when the chosen colour is touched again', () => {
-    expect(semaforoAlTocar('rojo', 'rojo')).toBeNull()
+  it('removes it when it was already marked', () => {
+    expect(semaforosAlTocar(['verde', 'rojo'], 'rojo')).toEqual(['verde'])
+  })
+
+  it('clears to null when the last one is removed', () => {
+    expect(semaforosAlTocar(['amarillo'], 'amarillo')).toBeNull()
   })
 })
 

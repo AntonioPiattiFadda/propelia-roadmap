@@ -26,7 +26,7 @@ import { useGestionDelDia, useMarcarGestionado } from '../hooks/useGestionDiaria
 import { estaGestionado } from '../lib/gestionDiaria'
 import { decisorContactado } from '../lib/actividad'
 import { etapaDelLead } from '../lib/effectiveStage'
-import { enOnboarding } from '../lib/permisos'
+import { enOnboarding, etapaVisibleParaAe } from '../lib/permisos'
 import { enlaceAlCrm } from '../lib/leadFilterParams'
 import { etapasPorGestion, permiteAgendarTarea } from '../lib/gestionDeEtapa'
 import { ORIGENES_DE_TELEFONO, valorDeOpcion } from '../lib/inmobiliaria'
@@ -212,7 +212,7 @@ function CuerpoDelLead({ lead, indice, total, hayAnterior, haySiguiente, pestana
   onStartReassign?: (leadId: string) => void
 }) {
   const { etapasPorId, etapasActivas, descartada } = useCrmCatalogos()
-  const { puedeEscribir, puedeEditarLead, esSuperadmin, myId } = useCarteras()
+  const { puedeEscribir, puedeEditarLead, esLeadDeAe, esSuperadmin, myId } = useCarteras()
   const detalleQ = useLeadDetalle(lead.id)
   /* Un SUPERADMIN que abre el lead lo deja «Gestionado» hoy en el Dashboard (1/12/2026, por pedido). */
   const hoyGestion = localTodayIso()
@@ -237,8 +237,12 @@ function CuerpoDelLead({ lead, indice, total, hayAnterior, haySiguiente, pestana
   const [descartandoLead, setDescartandoLead] = useState(false)
   const [preguntandoCualifica, setPreguntandoCualifica] = useState(false)
   const actual = lead.funnel_stage_id ? etapasPorId.get(lead.funnel_stage_id) : undefined
+  /* Quien lo edita solo por ser Account Executive de la dueña (4/12/2026) lo mueve solo entre las
+     etapas del AE: la base no lo deja sacarlo de ahí (ni descartarlo). */
+  const soloComoAe = !puedeEscribir(lead.assigned_to) && esLeadDeAe(lead)
   const opcionesEtapa = etapasActivas.filter(e =>
-    !e.is_out_of_funnel || e.id === lead.funnel_stage_id || e.id === descartada?.id)
+    (!e.is_out_of_funnel || e.id === lead.funnel_stage_id || e.id === descartada?.id)
+    && (!soloComoAe || etapaVisibleParaAe(e)))
   if (actual && !opcionesEtapa.some(e => e.id === actual.id)) opcionesEtapa.push(actual)
   const etapaMostrada = etapaDelLead(lead, etapasPorId)
   const grupoActual = etapaMostrada ? etapasPorGestion([etapaMostrada])[0]?.label : undefined
@@ -251,7 +255,8 @@ function CuerpoDelLead({ lead, indice, total, hayAnterior, haySiguiente, pestana
   const conPeriodo = esSuperadmin && onboarding
   const pestana: PestanaDelLead = pestanaElegida === 'periodo' && !conPeriodo ? 'actividad' : pestanaElegida
   const escribe = puedeEditarLead(lead)
-  const escribeTareas = puedeEscribir(lead.assigned_to)
+  // Igual que `escribe` (la cartera o el Account Executive): la RLS de tareas y avisos mira el lead.
+  const escribeTareas = escribe
 
   const [creandoTarea, setCreandoTarea] = useState(false)
   const [editandoNotas, setEditandoNotas] = useState(false)

@@ -178,8 +178,9 @@ export function filterLeads(
   })
 }
 
-/** La cartera va aparte de los filtros: es de quién son los leads, no qué leads son. */
-export function leadsDeCarteras(leads: CrmLeadRow[], ids: readonly string[]): CrmLeadRow[] {
+/** La cartera va aparte de los filtros: es de quién son los leads, no qué leads son. `ademas`
+ *  suma leads de otras carteras: los que un Account Executive ve como suyos (4/12/2026). */
+export function leadsDeCarteras(leads: CrmLeadRow[], ids: readonly string[], ademas?: (lead: CrmLeadRow) => boolean): CrmLeadRow[] {
   const set = new Set(ids)
-  return leads.filter(l => set.has(l.assigned_to))
+  return leads.filter(l => set.has(l.assigned_to) || (ademas?.(l) ?? false))
 }

@@ -248,6 +248,10 @@ describe('leadsDeCarteras', () => {
   it('se queda con los de las carteras elegidas', () => {
     expect(leadsDeCarteras([lead('a'), lead('b', { assigned_to: 'otro' })], ['otro']).map(l => l.id)).toEqual(['b'])
   })
+  it('suma los que dice `ademas` (los del Account Executive), sin repetir', () => {
+    const leads = [lead('a'), lead('b', { assigned_to: 'otro' }), lead('c', { assigned_to: 'sdr' })]
+    expect(leadsDeCarteras(leads, ['otro'], l => l.assigned_to === 'sdr' || l.id === 'b').map(l => l.id)).toEqual(['b', 'c'])
+  })
 })
 
 describe('objetivo (los números de «Objetivos semanales»)', () => {

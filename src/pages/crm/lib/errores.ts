@@ -39,12 +39,20 @@ const CLAVES: Record<string, string> = {
   crm_etapa_sin_tareas: 'En esta etapa no se pueden agendar tareas.',
 }
 
+/** Si el error es de una columna o una tabla que la base todavía no tiene (migración sin correr).
+ *  Las lecturas que lo toleran lo usan para seguir como si la tabla estuviera vacía. */
+export function esFaltaDeMigracion(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code
+  return code === 'PGRST204' || code === '42703' || code === 'PGRST205' || code === '42P01'
+}
+
 export function mensajeDeError(error: unknown, porDefecto = 'Algo salió mal. Probá de nuevo.'): string {
   const e = (error ?? {}) as { message?: unknown; code?: unknown }
   const message = typeof e.message === 'string' ? e.message : ''
   const code = typeof e.code === 'string' ? e.code : ''
   for (const [clave, texto] of Object.entries(CLAVES)) if (message.includes(clave)) return texto
-  if (code === 'PGRST204' || code === '42703') return FALTA_MIGRACION
+  // Y una tabla nueva (PGRST205 de PostgREST, 42P01 de Postgres), como crm_account_executives.
+  if (esFaltaDeMigracion(error)) return FALTA_MIGRACION
   if (code === '42501' || /row-level security/i.test(message)) return SIN_PERMISO
   if (code === '23505') {
     if (message.includes('crm_clients_phone')) return 'Ya hay otro cliente con ese teléfono.'

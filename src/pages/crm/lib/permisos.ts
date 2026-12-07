@@ -1,4 +1,4 @@
-import type { CrmDataAccess, Usuario } from '../types'
+import type { CrmAccountExecutive, CrmDataAccess, CrmStage, Usuario } from '../types'
 
 /* El espejo en pantalla de `crm_puede()` (supabase/schema.sql). NO es la seguridad —esa vive en
    la RLS—: sirve para no mostrarle a un SDR un botón que la base le va a rechazar. Misma
@@ -35,8 +35,41 @@ export const puedeEscribir = (yo: YoPermisos, owner: string, accesos: readonly A
    cualquiera: etapa, tareas, actividad y demo. Del 13/11 al 24/11/2026 fue de solo lectura. */
 export const enOnboarding = (lead: { lead_type?: string | null }) => lead.lead_type === 'ONBOARDING'
 
-export const puedeEditarLead = (yo: YoPermisos, lead: { assigned_to: string; lead_type?: string | null }, accesos: readonly Acceso[]) =>
-  puedeEscribir(yo, lead.assigned_to, accesos)
+/* El Account Executive (4/12/2026, por pedido): espejo de `crm_ae_puede()` (supabase/schema.sql).
+   El AE de una SDR ve Y edita sus leads mientras estén en una etapa viva con `visible_para_ae`
+   («Demo agendada» y las de después). El lead sigue en la cartera de la SDR: no es un permiso sobre
+   la cartera, por eso no entra en `nivelSobre` ni en `carterasVisibles` (ni en «Ver como»). */
+
+/** Lo que hace falta para la regla del AE: los pares de `crm_account_executives` y las etapas. */
+export type DatosDeAe = {
+  aes: readonly CrmAccountExecutive[]
+  etapas: ReadonlyMap<string, Pick<CrmStage, 'visible_para_ae' | 'deleted_at'>>
+}
+
+/** Las SDR de las que soy Account Executive. Un inactivo no cubre a nadie (`es_usuario()`). */
+export function sdrsQueCubro(yo: YoPermisos, aes: readonly CrmAccountExecutive[]): Set<string> {
+  if (!yo || !yo.activo) return new Set()
+  return new Set(aes.filter(a => a.ae_id === yo.id).map(a => a.sdr_id))
+}
+
+export const esAccountExecutive = (yo: YoPermisos, aes: readonly CrmAccountExecutive[]) => sdrsQueCubro(yo, aes).size > 0
+
+/** Si el AE ve los leads de esta etapa. Sin la columna en la base (undefined) o borrada, no. */
+export function etapaVisibleParaAe(etapa: Pick<CrmStage, 'visible_para_ae' | 'deleted_at'> | null | undefined): boolean {
+  return etapa?.visible_para_ae === true && etapa.deleted_at == null
+}
+
+/** Si el lead lo veo y lo edito por ser AE de su dueña. Lo mío no cuenta: ya es mío. */
+export function esLeadDeAe(yo: YoPermisos, lead: { assigned_to: string; funnel_stage_id?: string | null }, ae: DatosDeAe): boolean {
+  if (!yo || !yo.activo || lead.assigned_to === yo.id || !lead.funnel_stage_id) return false
+  return sdrsQueCubro(yo, ae.aes).has(lead.assigned_to) && etapaVisibleParaAe(ae.etapas.get(lead.funnel_stage_id))
+}
+
+/** Escribir en la cartera o, con `ae`, ser AE de su dueña con el lead en una etapa del AE. */
+export const puedeEditarLead = (
+  yo: YoPermisos, lead: { assigned_to: string; funnel_stage_id?: string | null; lead_type?: string | null },
+  accesos: readonly Acceso[], ae?: DatosDeAe,
+) => puedeEscribir(yo, lead.assigned_to, accesos) || (!!ae && esLeadDeAe(yo, lead, ae))
 
 const porNombre =(a: Usuario, b: Usuario) => a.nombre.localeCompare(b.nombre, 'es')
 

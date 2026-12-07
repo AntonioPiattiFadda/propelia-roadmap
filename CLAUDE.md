@@ -1287,9 +1287,11 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
   la lista. Decidido, se escribe en la URL (`fijarResumenEnLaUrl`): abrir un lead desde el resumen o
   limpiar filtros no cambian de vista solos. Se alterna con **un solo botón en el mismo lugar de la
   cabecera**: «Ver lista de leads» en el Dashboard, «Dashboard» en la lista (solo SUPERADMIN, sin «Ver como»). Un SDR (y «Ver como») ve la lista como siempre, aunque ponga `?resumen=1`.
-  **En el Dashboard, el lead con alguna tarea vencida va con la fila entera en rojo** (1/12/2026,
-  por pedido): fondo `--danger-soft` y riel `--danger`, en la tabla y en la tarjeta del teléfono
-  (`vencida` de `RenglonProps`, sale de `overdueLeadIds`: las de todos, la de hoy no cuenta).
+  **Las filas del Dashboard ya no se pintan de rojo** (4/12/2026, por pedido; del 1/12 iban rojas
+  con una tarea vencida y desde el 3/12 también con «Pendiente»). En su lugar, **la columna «Tarea»
+  va a la derecha de «Gestión»** como pastilla (`PastillaDeTarea`, `conGestion`): roja «Tarea
+  vencida» si la próxima tarea ya venció (`estaVencida`, la de hoy no), verde con el vencimiento de
+  la próxima si no, «Sin tarea» en gris. Cuenta las tareas de todos, como antes.
   **Y lleva la columna «Gestión»** (1/12/2026, por pedido, para obligar a entrar todos los días):
   cada lead arranca el día en «Pendiente» (ámbar) y pasa a «Gestionado» (verde) cuando **cualquier**
   SUPERADMIN lo abre ese día, desde donde sea (`LeadDialog`, un intento por lead y día). **Sin
@@ -1299,12 +1301,11 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
   lista. Se relee la fila antes de escribir y la lista la vuelve a leer cada minuto; dos SUPERADMIN
   abriendo leads en el mismo instante pueden pisarse una marca. Solo del front: la fila la escribe
   cualquier `es_usuario()`.
-  **Desde el 3/12/2026 (por pedido)**: «Pendiente» va en rojo y **pinta la fila entera en rojo**, igual
-  que una tarea vencida (`enRojo` de `RenglonProps`; solo con la fila del día ya leída, para no
-  parpadear al cargar). «Gestión» va **justo a la derecha de «Teléfono»** (con «Tareas», a la derecha
+  **Desde el 3/12/2026 (por pedido)**: «Pendiente» va en rojo (la pastilla; la fila ya no, ver arriba).
+  «Gestión» va **justo a la derecha de «Teléfono»** (con «Tareas», a la derecha
   del lead; `conGestion`), seguida de **«Clasificación»**: verde / amarillo / rojo elegido desde la
-  fila (`SemaforoDelLead`; tocar el marcado lo saca, `semaforoAlTocar`), del equipo, en
-  `crm_leads.semaforo` (migración `20261203145833_crm_leads_semaforo`; sin ella marcar contesta
+  fila (`SemaforoDelLead`), **multiselect desde el 4/12/2026** (por pedido: tocar uno lo suma, tocar
+  uno marcado lo saca, `semaforosAlTocar`), del equipo, en `crm_leads.semaforo text[]` (migración `20261203145833_crm_leads_semaforo`; sin ella marcar contesta
   `FALTA_MIGRACION`). Y ordenado por estado, una **línea separa cada etapa** (`inicioDeCadaEtapa`,
   `lib/semaforo.ts`). Todo solo en el Dashboard.
   Ese mismo día (por pedido), después de «Clasificación», **«Días desde la demo»**: días de calendario
@@ -1333,6 +1334,30 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
   línea «Ven y editan todo») pero sí columnas; todo por nombre (`matrizVisibilidad`,
   `pages/equipo/lib/`); la primera columna queda fija al scrollear; cada celda guarda sola, con
   cambio optimista sobre `CRM_KEYS.accesos` y vuelta atrás si falla.
+- **Account Executives** (4/12/2026, por pedido; migración `20261204120000_crm_account_executives`,
+  que se aplica con `supabase db push`): la SDR llama y su AE da la demo. `crm_account_executives`
+  (`sdr_id`, `ae_id`, muchos a muchos; lo lee cualquier activo, lo escribe solo un SUPERADMIN) se
+  arma en `/equipo` › «Account Executives» (`AccountExecutivesPanel`, `lib/accountExecutives.ts`,
+  optimista como la matriz). **Ser AE es una relación, no un rol**: `rol` sigue SUPERADMIN/SDR y
+  una SDR puede ser AE de otra. **La regla** (`crm_ae_puede()`, espejo `esLeadDeAe` /
+  `puedeEditarLead` de `permisos.ts`): el AE ve Y edita el lead de su SDR —y lo que cuelga: tareas,
+  comentarios, reuniones, cliente— mientras esté en una etapa con `visible_para_ae` (columna «AE» de
+  la configuración del funnel; la migración marcó «Demo agendada» y las vivas de después, sin
+  Descartado). **El lead sigue en la cartera de la SDR** (`assigned_to` no cambia, sus números
+  tampoco). Vuelto a una etapa anterior, el AE lo pierde; el AE no lo puede sacar de esas etapas ni
+  descartarlo (lo hace la SDR o un SUPERADMIN: el select del lead solo le ofrece etapas del AE).
+  `solo_para` sigue ganando. Nada más: ni el resto de la cartera, ni el catálogo, ni
+  `crm_data_access`. Va en `crm_puede_lead()`, `crm_puede_cliente()`, `crm_leads_que_leo()`,
+  `crm_clientes_que_leo()` (con `crm_sdrs_que_cubro()` y `crm_etapas_para_ae()`, una vez por
+  consulta) y las policies de leer y editar `crm_leads`: **si cambia `crm_puede()`, cambian estas**.
+  Casos en `crm-permisos.sql` (11). **En la lista**, mirando su propia cartera (sin «Ver como»), el
+  AE ve sus leads más los de sus SDR en etapas del AE (`conLeadsDeAe` de `useVisibleAgents`,
+  `leadsDeCarteras(…, ademas)`); no es una cartera del selector. **Su Dashboard** es el chip
+  «Dashboard» (`?resumen=1`; entrar pelado sigue siendo la lista): sus leads y los de sus SDR en
+  etapas del AE (`leadsDelAe`, `lib/resumen.ts`), con la agenda; sin estrella, «Gestión»,
+  «Clasificación» ni «Días desde la demo», que siguen siendo del SUPERADMIN. Al SUPERADMIN no le
+  cambia nada. Sin la migración, nadie es AE y elegir contesta `FALTA_MIGRACION`. **El conector MCP
+  no lo refleja todavía** (`mcp_carteras_visibles()` no sabe de AE).
 - **Qué se copió del producto** (podado de lo inmobiliario):
   De `propelia-frontend/src/pages/leads/lib/`: `discardStage`,
   `leadFilters`, `leadFilterParams`, `computeLeadListCounters`, `reassignCollisions`. De

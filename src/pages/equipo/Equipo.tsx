@@ -9,6 +9,7 @@ import { useCrmLeads, useReunionesDelMes, useTareasPendientes } from '@/pages/cr
 import { useCrmRealtime } from '@/pages/crm/hooks/useCrmRealtime'
 import { TablaEquipo } from './components/TablaEquipo'
 import { VisibilityMatrix } from './components/VisibilityMatrix'
+import { AccountExecutivesPanel } from './components/AccountExecutivesPanel'
 import { NuevoMiembroDialog } from './components/NuevoMiembroDialog'
 import { BajaMiembroDialog } from './components/BajaMiembroDialog'
 import { ReactivarMiembroDialog } from './components/ReactivarMiembroDialog'
@@ -17,7 +18,8 @@ import { ApellidoMiembroDialog } from './components/ApellidoMiembroDialog'
 import type { Usuario } from '@/pages/crm/types'
 import { estadisticasPorCartera } from './lib/estadisticasPorCartera'
 
-type Pestaña = 'tabla' | 'visibilidad'
+type Pestaña = 'tabla' | 'visibilidad' | 'aes'
+const ROTULO: Record<Pestaña, string> = { tabla: 'Tabla', visibilidad: 'Visibilidad', aes: 'Account Executives' }
 type Estado = 'activos' | 'inactivos'
 
 /* Equipo: los números por cartera y quién ve a quién. Comparte la cache con el CRM (mismas keys):
@@ -61,13 +63,14 @@ export function Equipo() {
     <div className="ui-scale-md flex flex-col gap-3 p-4 max-md:p-2">
       <header className="flex items-center gap-3">
         <h1 className="text-lg font-semibold text-foreground">Equipo</h1>
-        {/* La matriz la ve solo un SUPERADMIN: es quien puede cambiarla (la RLS lo exige). */}
+        {/* La matriz y los Account Executives (4/12/2026) los ve solo un SUPERADMIN: es quien puede
+            cambiarlos (la RLS lo exige). */}
         {esSuperadmin && (
           <div role="tablist" className="inline-flex rounded-lg bg-(--surface-2) p-0.5 [border:1px_solid_var(--line)]">
-            {(['tabla', 'visibilidad'] as const).map(p => (
+            {(['tabla', 'visibilidad', 'aes'] as const).map(p => (
               <button key={p} type="button" role="tab" aria-selected={pestaña === p} onClick={() => setPestaña(p)}
                 className={cn('h-8 cursor-pointer rounded-md px-3 text-[12.5px]', pestaña === p ? 'bg-card font-semibold shadow-xs' : 'text-(--fg-2)')}>
-                {p === 'tabla' ? 'Tabla' : 'Visibilidad'}
+                {ROTULO[p]}
               </button>
             ))}
           </div>
@@ -82,6 +85,8 @@ export function Equipo() {
       </header>
       {pestaña === 'visibilidad' && esSuperadmin ? (
         <VisibilityMatrix />
+      ) : pestaña === 'aes' && esSuperadmin ? (
+        <AccountExecutivesPanel />
       ) : cargando ? (
         <div className="h-48 animate-pulse rounded-lg bg-secondary" />
       ) : leadsQ.error && !leadsQ.data ? (

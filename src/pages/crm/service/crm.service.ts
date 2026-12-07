@@ -4,9 +4,10 @@ import { cancelMeeting, requestMeetingSync } from '@/pages/agenda/service/meetin
 import { PREFIJO_CONFIRMAR, type ReunionDelSdr, type TareaDeConfirmar } from '../lib/dashboardSdr'
 import type { FilaDelLote } from '../lib/importarLote'
 import { registrosPorReunion, type RegistroDeLaDemo } from '../lib/reuniones'
+import { esFaltaDeMigracion } from '../lib/errores'
 import type { NivelAcceso } from '../lib/permisos'
 import type {
-  CrmChannel, CrmClient, CrmComment, CrmDataAccess, CrmLead, CrmLeadRow, CrmMeeting, CrmStage, CrmTask,
+  CrmAccountExecutive, CrmChannel, CrmClient, CrmComment, CrmDataAccess, CrmLead, CrmLeadRow, CrmMeeting, CrmStage, CrmTask,
   LeadDetalle, Usuario,
 } from '../types'
 
@@ -94,6 +95,17 @@ export async function getAccesos(): Promise<CrmDataAccess[]> {
   return data as CrmDataAccess[]
 }
 
+/** Quién es Account Executive de qué SDR (4/12/2026). Sin la migración
+ *  `20261204120000_crm_account_executives` corrida, la tabla no existe: nadie es AE. */
+export async function getAccountExecutives(): Promise<CrmAccountExecutive[]> {
+  const { data, error } = await supabase.from('crm_account_executives').select('sdr_id, ae_id')
+  if (error) {
+    if (esFaltaDeMigracion(error)) return []
+    throw error
+  }
+  return data
+}
+
 export async function getTareasPendientes(): Promise<CrmTask[]> {
   const { data, error } = await supabase
     .from('crm_tasks').select('*').eq('completed', false).is('deleted_at', null)
@@ -134,7 +146,7 @@ export type LeadPatch = Pick<TablesUpdate<'crm_leads'>,
   // manda sola, nunca junto con otro campo (sin la columna, el update entero contesta FALTA_MIGRACION).
   | 'importante'>
   // La clasificación del Dashboard (3/12/2026). Igual que `importante`: se manda sola.
-  & { semaforo?: 'verde' | 'amarillo' | 'rojo' | null }
+  & { semaforo?: ('verde' | 'amarillo' | 'rojo')[] | null }
 
 export async function updateLead(id: string, patch: LeadPatch): Promise<CrmLead> {
   // `semaforo` todavía no está en los tipos generados (hasta regenerarlos tras la migración).
@@ -480,7 +492,7 @@ const ahora = () => new Date().toISOString()
 
 export type EtapaNueva = Pick<TablesInsert<'crm_funnel_stages'>,
   'label' | 'value' | 'position' | 'allow_delete' | 'allow_reorder' | 'allow_rename' | 'is_out_of_funnel'>
-export type EtapaPatch = Pick<TablesUpdate<'crm_funnel_stages'>, 'label' | 'position' | 'management_type' | 'allows_tasks' | 'show_in_dashboard' | 'starts_onboarding'>
+export type EtapaPatch = Pick<TablesUpdate<'crm_funnel_stages'>, 'label' | 'position' | 'management_type' | 'allows_tasks' | 'show_in_dashboard' | 'starts_onboarding' | 'visible_para_ae'>
 
 export async function crearEtapa(input: EtapaNueva): Promise<CrmStage> {
   const { data, error } = await supabase.from('crm_funnel_stages').insert(input).select().single()
@@ -509,6 +521,19 @@ export const borrarCanal = (id: string) =>
   comprobar(supabase.from('crm_channels').update({ deleted_at: ahora() }).eq('id', id))
 export const reordenarCanales = async (items: { id: string; position: number }[]) => {
   await Promise.all(items.map(i => comprobar(supabase.from('crm_channels').update({ position: i.position }).eq('id', i.id))))
+}
+
+// ---------- Account Executives (solo SUPERADMIN) ----------
+/** Agrega (`es` true) o saca a `aeId` como Account Executive de `sdrId`. Sin la migración, la base
+ *  contesta PGRST205 y `mensajeDeError` lo dice como FALTA_MIGRACION. */
+export async function setAccountExecutive(sdrId: string, aeId: string, es: boolean): Promise<void> {
+  if (sdrId === aeId) throw new Error('Nadie es Account Executive de sí mismo.')
+  if (!es) {
+    await comprobar(supabase.from('crm_account_executives').delete().eq('sdr_id', sdrId).eq('ae_id', aeId))
+    return
+  }
+  await comprobar(supabase.from('crm_account_executives')
+    .upsert({ sdr_id: sdrId, ae_id: aeId }, { onConflict: 'sdr_id,ae_id', ignoreDuplicates: true }))
 }
 
 // ---------- Visibilidad (solo SUPERADMIN) ----------
