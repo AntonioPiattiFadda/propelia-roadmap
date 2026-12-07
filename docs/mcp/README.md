@@ -3,7 +3,7 @@
 Copiado de `propelia-frontend` (`docs/mcp/README.md` de allá tiene la historia larga): OAuth, el
 blindaje del token, la auditoría y la pantalla de consentimiento (migración
 `20261030115614_mcp_oauth_infra`), y las tools sobre vistas `mcp_*` (migración
-`20261031135450_mcp_tools`, y desde el 6/11/2026 `20261106185846_mcp_crm_flujos`, que **la aplica Antonio**). **Todas de
+`20261031135450_mcp_tools`, y desde el 6/11/2026 `20261106185846_mcp_crm_flujos`). **Todas de
 sólo lectura salvo una**: desde el 19/11/2026 (por pedido) `add_crm_lead_notice` deja un aviso en un lead para la SDR
 (ver «Avisos para la SDR», abajo). La meta (6/11/2026, por pedido): que se pueda leer todo lo que muestran las páginas, cada una con su flow.
 Se arrancó por el CRM; faltan Roadmap (hoja de notas), Clientes (ficha del alta), Equipo (visibilidad), Caja (por mes,
@@ -121,7 +121,7 @@ Sign In / Providers → Email).
 
 ## Activar en producción (una vez)
 
-1. Migraciones: `supabase db push` (las aplica Antonio). **Antes** que la función: sin
+1. Migraciones: `supabase db push`. **Antes** que la función: sin
    `mcp_whoami` el MCP responde 500, y sin las vistas de `20261031135450_mcp_tools` cada tool
    contesta «No se pudieron leer los datos» (el guard las rechaza por no estar en la lista).
 2. Dashboard → **Authentication → OAuth Server**: habilitar, *Authorization path*
@@ -224,7 +224,7 @@ blanca o si el sanitizador tiene que sacarle una clave.
 ## Avisos para la SDR (19/11/2026)
 
 Pedido: «que vía MCP podamos registrar en cada lead una especie de notificación para la SDR, ej. te
-olvidaste de agregar tal y tal». Migración `20261119181041_crm_lead_avisos` (la aplica Antonio).
+olvidaste de agregar tal y tal». Migración `20261119181041_crm_lead_avisos`.
 
 - **Tabla `crm_lead_avisos`**: lead, texto (hasta 1000), `para` (siempre alguien: si no se elige, el
   responsable del lead), quién lo dejó, `source = 'mcp'` y el «Listo» (`resuelto_at` / `resuelto_por`,

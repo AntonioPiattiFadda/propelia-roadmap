@@ -99,8 +99,7 @@ supabase db push                  # aplica al remoto y lo registra
   `pg_policies`, `pg_proc`, verificar que una migración quedó corrida, correr
   `supabase/tests/crm-permisos.sql` (que termina en `rollback`).
 - **Lorenzo y Antonio pueden hacer todo** (17/11/2026, por pedido): cualquiera de los dos crea,
-  revisa, mergea y aplica con `supabase db push`. Lo que dicen las secciones de abajo como
-  «migración …, que la aplica Antonio» es historia de cuando había ese reparto.
+  revisa, mergea y aplica con `supabase db push`.
 - Si el archivo tiene un timestamp anterior a la última migración ya aplicada, se **renombra con
   un timestamp nuevo** antes de aplicar (el contenido no cambia, solo el nombre).
 - **`supabase/schema.sql` sigue siendo la foto entera** para levantar un proyecto vacío. Las
@@ -264,8 +263,7 @@ acá son las reuniones del CRM (`crm_meetings`, las demos incluidas). Migración
 
 Desde el 30/10/2026, copiado de `propelia-frontend` (por pedido). Infra en la migración
 `20261030115614_mcp_oauth_infra` (aplicada) y, desde el 31/10/2026, **doce tools de sólo lectura**
-(roadmap, CRM, altas y caja) sobre las vistas de `20261031135450_mcp_tools`, que **la aplica
-Antonio**. Todo en `docs/mcp/README.md`, con la tabla de tools.
+(roadmap, CRM, altas y caja) sobre las vistas de `20261031135450_mcp_tools`. Todo en `docs/mcp/README.md`, con la tabla de tools.
 
 - **Cada uno ve lo que ve en la app**: las vistas corren como su dueño y recortan con las mismas
   funciones que la RLS (`es_usuario()`, `crm_puede*()`, y `crm_es_superadmin()` para altas y caja).
@@ -274,13 +272,11 @@ Antonio**. Todo en `docs/mcp/README.md`, con la tabla de tools.
 - **La URL es `https://propelia-roadmap.vercel.app/mcp`** (31/10/2026; `equipo.propelia.es` no
   existe). En Supabase quedaron prendidos el OAuth Server y el registro dinámico (Claude y ChatGPT se
   registran solos). Estado de cada paso y qué mirar si no conecta: `docs/mcp/README.md` › Cómo quedó.
-- **Demos** (31/10/2026, por pedido, migración `20261031141933_mcp_demos_y_rendimiento`, que **la
-  aplica Antonio**): `list_demos` y `get_demo_briefing`, que trae todo lo que se sabe del lead para
+- **Demos** (31/10/2026, por pedido, migración `20261031141933_mcp_demos_y_rendimiento`): `list_demos` y `get_demo_briefing`, que trae todo lo que se sabe del lead para
   preparar la demo. La misma migración saca `crm_puede()` por fila de las vistas del CRM
   (`mcp_carteras_visibles()`, una vez por consulta): si cambia `crm_puede()`, cambia esa función.
 
-- **El MCP lee lo que muestran las páginas** (6/11/2026, por pedido; migración `20261106185846_mcp_crm_flujos`,
-  que **la aplica Antonio**). Empezó por el CRM: `list_crm_leads` con los chips de la lista, `get_crm_dashboard`,
+- **El MCP lee lo que muestran las páginas** (6/11/2026, por pedido; migración `20261106185846_mcp_crm_flujos`). Empezó por el CRM: `list_crm_leads` con los chips de la lista, `get_crm_dashboard`,
   `get_crm_goals` (Objetivos), `list_crm_email_problems` (la campana), las notas de la pestaña Demo en `get_crm_lead`
   y, desde el 13/11/2026 (por pedido), `list_crm_activity`: la actividad por fecha y persona (o solo SDR), con resumen
   por día. El contacto fallido es la llamada `no_respondida` (`actividadDe`, `_shared/mcp/crm.ts`), como en el lead.
@@ -331,7 +327,7 @@ código actual en `referencia/`.
 ## Clientes y su onboarding — `/clientes`
 
 Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el mock) y el resto de
-`docs/onboarding/`; migración `20261026184212_clientes_onboarding`, que **la aplica Antonio**.
+`docs/onboarding/`; migración `20261026184212_clientes_onboarding`.
 
 - **`crm_leads.lead_type`** (`LEAD` / `ONBOARDING` / `CLIENT`) dice qué es el lead, aparte de la
   etapa. Un lead pasa a `ONBOARDING` **solo**, cuando el comercial lo mueve a una etapa con
@@ -340,7 +336,7 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
   `20261130114525_crm_etapa_semana_demo`, por pedido—, «Contratado 1er mes» y «Contratado», desde la pantalla): el trigger `crm_leads_lead_type` lo pasa y `crm_leads_crear_onboarding` le crea su
   `client_onboardings` con el responsable del cliente del CRM. **Marcar una etapa «Onboarding» también
   pasa los leads que ya estaban en ella** (trigger `crm_funnel_stages_arranca_onboarding`, migración
-  `20261027152708_onboarding_etapa_marcada_arrastra_leads`, que **la aplica Antonio**): antes solo
+  `20261027152708_onboarding_etapa_marcada_arrastra_leads`): antes solo
   contaba entrar, y un lead movido antes de marcar la etapa no llegaba nunca. Solo desde `LEAD`: un `CLIENT` que
   vuelve a pasar por la etapa no reabre nada. **El front nunca escribe `lead_type`**: el trigger
   rechaza el cambio a mano (`crm_lead_type_solo_rpc`), y `client_onboarding_completar` lo pasa a
@@ -384,22 +380,22 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
   **Un mail de accesos que no llega se avisa y deja tarea** (27/10/2026, por pedido): cada envío va
   con el `leadId`, así que un rebote (o «no se pudo enviar» / «no se envió») se ve debajo del renglón
   de la tarea en /clientes, en el lead y en la campana, y el trigger `crm_emails_acceso_no_llego`
-  (migración `20261027154657_onboarding_mail_de_acceso_no_llego`, que **la aplica Antonio**) crea en
+  (migración `20261027154657_onboarding_mail_de_acceso_no_llego`) crea en
   el lead la tarea del CRM «Revisar el mail de acceso que no llegó a …», con alarma en 5 minutos,
   **para quien mandó el mail** (19/11/2026, por pedido, migración
-  `20261119183447_crm_emails_acceso_tarea_a_quien_lo_mando`, que **la aplica Antonio**; hasta ese día
+  `20261119183447_crm_emails_acceso_tarea_a_quien_lo_mando`; hasta ese día
   era de quien lleva el alta o del responsable del lead). Los envíos de antes van sin lead: no la crean.
   Con alguno que no llegó, debajo aparece además el tilde «Enviar mensaje al cliente para que corrija
   los mails que están mal» (`TAREA_CORREGIR_MAILS`, `contacto.corregir-mails`, a mano).
   **Un solo WhatsApp avisa todo** (28/10/2026, por pedido, migración
-  `20261028115945_onboarding_mensajes_de_accesos`, que **la aplica Antonio**): al lado de «Enviar
+  `20261028115945_onboarding_mensajes_de_accesos`): al lado de «Enviar
   mails», `accesos_enviados` (cada uno recibió usuario y contraseña temporal, mirar spam) y, si algún
   mail no llegó, pegado debajo `corregir_mails`, con `{mails}` = un renglón por mail que no llegó y el
   nombre de quien es (`listaDeMailsQueNoLlegaron`, `lib/mensajes.ts`), pidiendo el email bien escrito
   por WhatsApp. El renglón de corregir no tiene WhatsApp propio. Sin la migración corrida, los
   botones quedan apagados («Falta la plantilla en la base»).
   **Ese WhatsApp lleva el Excel de propiedades y la guía** (29/10/2026, por pedido, migración
-  `20261029115832_onboarding_accesos_con_excel_y_guia` y `20261029120417_onboarding_accesos_sin_portales`, que **la aplica Antonio**): dice que va
+  `20261029115832_onboarding_accesos_con_excel_y_guia` y `20261029120417_onboarding_accesos_sin_portales`): dice que va
   adjunto el Excel para cargar la cartera (se baja con el botón de plantilla de la misma tarea y se
   adjunta a mano: el enlace de WhatsApp no lleva archivos) y que al entrar Propelia les muestra la
   guía: a los admins, configurar la organización y conectar el calendario; al resto, solo el
@@ -429,8 +425,7 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
   propelia-frontend) y sale sola: las cuentas del puente nacen con `onboarding_completed_at` vacío.
   Por lo mismo, en el paso 2 **«Configurar la organización con ellos» salió** (29/10/2026, por
   pedido) y entró «Enviar el tutorial de cómo funciona el sistema de leads» (`tutorial-leads`,
-  WhatsApp `tutorial_leads`, migración `20261029124428_onboarding_tutorial_de_leads`, que **la aplica
-  Antonio**): llegada de leads, mails de Propelia en Idealista (inbound), pendientes, avisos de
+  WhatsApp `tutorial_leads`, migración `20261029124428_onboarding_tutorial_de_leads`): llegada de leads, mails de Propelia en Idealista (inbound), pendientes, avisos de
   visitas, agendar una visita y matching. Los tutoriales guiados en el producto (highlight flow)
   vienen después. `configurar_organizacion` queda en la tabla sin uso.
   **Y prende el «Tutorial de leads» en Propelia** (29/10/2026, por pedido): la tarea pasó a «Activar
@@ -450,7 +445,7 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
   checklist de todo el equipo, destilda la tarea y no borra lo terminado (volver a activarlo lo
   respeta). Necesita esa acción en el `roadmap-bridge` del producto; sin ella contesta «Acción desconocida».
   **Desde el 2/11/2026 (por pedido) su WhatsApp es el mensaje de arranque** (migración
-  `20261102124221_onboarding_tutorial_mensaje_de_arranque`, que **la aplica Antonio**): se manda
+  `20261102124221_onboarding_tutorial_mensaje_de_arranque`): se manda
   después de activar y dice que la cartera está importada (completar direcciones a medias y agente
   comercializador), que los tutoriales están prendidos (admins: equipo y organización; agentes: el
   resto) y los tres primeros pasos: inmuebles (por ahora solo la dirección: el resto lo trae la
@@ -461,8 +456,7 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
   Al lado, **«Desmarcar lo hecho»** (31/10/2026, por pedido; `useReiniciarTutorialDeLeads`,
   acción `reset_tour_group_progress`): no apaga el tutorial, deja sin hacer los recorridos que cada
   uno terminó (en Propelia, una vuelta `reset` que no cuenta; el historial queda). La tarea no cambia. El cierre del WhatsApp dice que el tutorial
-  está al entrar (migración `20261029211937_onboarding_tutorial_de_leads_en_propelia`, que **la
-  aplica Antonio**; del lado del producto, `20261029210026_tour_guide_trigger` y deployar `roadmap-bridge`).
+  está al entrar (migración `20261029211937_onboarding_tutorial_de_leads_en_propelia`; del lado del producto, `20261029210026_tour_guide_trigger` y deployar `roadmap-bridge`).
   **«Ver cuentas y contraseñas» dice quién probaste y quién entró** (28/10/2026, por pedido):
   columna «Probé», un tilde a mano por cuenta (`tareaCuentaProbada` = `contacto.probada.<miembro>` en
   `client_onboarding_tasks`, sin migración, fuera de `PASOS`), y columna «Entró», con la fecha del
@@ -474,8 +468,7 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
   nombre, web, logo y colores, lo que pide la guía del producto). Sale del mismo `get_organization`;
   sin el `roadmap-bridge` del producto deployado no se dibujan.
 - **El Excel de usuarios se reemplaza por una página pública** (27/10/2026, por pedido; mock en
-  `docs/onboarding/alta-publica.html`, migración `20261027133921_onboarding_alta_publica`, que **la
-  aplica Antonio**). La página va en **propelia-frontend** (`crm.propelia.es/alta/<token>`) y los
+  `docs/onboarding/alta-publica.html`, migración `20261027133921_onboarding_alta_publica`). La página va en **propelia-frontend** (`crm.propelia.es/alta/<token>`) y los
   datos acá, atados al lead por su `client_onboardings`: el cliente confirma nombre y web
   (`company_name`/`website`, no pisan `crm_clients`) y carga a su equipo en
   `client_onboarding_members`, con **un** responsable que es Administrador. Sin sesión: la llave es
@@ -500,8 +493,7 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
   `onboarding_alta_reabrir` (acción `reabrir` de `onboarding-alta`, migración
   `20261027150225_onboarding_alta_reabrir`), igual que «Reabrir» de /clientes, salvo que el lead ya
   tenga org en Propelia: ahí contesta `alta_ya_importada` y la página avisa que ya se crearon las cuentas.
-  **«Link de Idealista»** (2/11/2026, por pedido, migración `20261102140112_onboarding_alta_link_de_idealista`,
-  que **la aplica Antonio**): campo opcional en el paso «La inmobiliaria», debajo de la web. Va en
+  **«Link de Idealista»** (2/11/2026, por pedido, migración `20261102140112_onboarding_alta_link_de_idealista`): campo opcional en el paso «La inmobiliaria», debajo de la web. Va en
   `client_onboardings.idealista_url` (no pisa `crm_clients.idealista_url`, que es única por ficha) y la
   página arranca con el de la ficha del CRM si el cliente no escribió otro. Escrito, tiene que ser de
   idealista.com/.pt/.it (`alta_idealista_invalido`; espejo en `idealistaInvalido` de la página). En
@@ -543,7 +535,7 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
   `20261126191559_roadmap_delete_test_leads` (producto) y deployar `roadmap-bridge` (producto) y
   `propelia-bridge` (acá).
 - **Vincular una org que ya existe** (5/11/2026, por pedido; migración
-  `20261105134748_onboarding_vincular_org_existente`, que **la aplica Antonio**): el panel de
+  `20261105134748_onboarding_vincular_org_existente`): el panel de
   «Importar» (`ImportarUsuariosPanel`) elige entre «Crear organización nueva» y «Usar una que ya
   existe» (`list_organizations`). Con una existente, el puente suma al equipo con
   `add_users_to_org` (`roadmap-bridge` del producto, contrato en `PUENTE.md`), **como las
@@ -556,7 +548,7 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
   `roadmap-bridge` (producto) y `propelia-bridge` (acá). Sin la migración, la vinculación anda pero
   los que ya tenían cuenta recibirían el mail de accesos con una contraseña que no es la suya.
   **Y se vincula antes del equipo** (5/11/2026, por pedido; migración
-  `20261105182656_onboarding_vincular_org_antes_del_equipo`, que **la aplica Antonio**): en la tarea
+  `20261105182656_onboarding_vincular_org_antes_del_equipo`): en la tarea
   «Importar el equipo», «Vincular org existente» (`VincularOrgPanel`) ata la org al lead sin esperar la
   página de alta, por la RPC `client_onboarding_vincular_org` (con null desvincula; la rechaza con el
   equipo ya importado, `crm_onboarding_equipo_ya_importado`). Así se importa la cartera o se genera el
@@ -574,7 +566,7 @@ Desde el 26/10/2026 (por pedido). Diseño en `docs/onboarding/clientes.html` (el
   de acá, con el secreto del puente (`verify_jwt = false`; contrato en `PUENTE.md` › «La vuelta»).
   Hace falta deployar las dos. Los vídeos vistos, después.
 - **Dos capacitaciones por Google Meet en el paso 2** (31/10/2026, por pedido, migración
-  `20261031173059_onboarding_reuniones_de_capacitacion`, que **la aplica Antonio**): arriba del
+  `20261031173059_onboarding_reuniones_de_capacitacion`): arriba del
   tutorial de leads, «con el equipo» y «con el dueño» (`Tarea.reunion` en `lib/pasos.ts`). Cada una
   lleva su WhatsApp (`reunion_equipo` / `reunion_dueno`) y «Agendar», que abre el form de reunión de la
   Agenda: queda como reunión del CRM del lead, en el Google de quien lleva el alta, marcada con
@@ -883,7 +875,7 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
   defecto no aparecen. Reemplazó al chip «Incluir descartados»; un `?includeDiscarded=` viejo se
   ignora. La búsqueda, «Para recontactar» y los objetivos los siguen trayendo solos.
 - **Etapa «Buscar contacto»** (16/11/2026, por pedido; migración
-  `20261116162800_crm_etapa_buscar_contacto`, que **la aplica Antonio**; `value = 'FIND_CONTACT'`):
+  `20261116162800_crm_etapa_buscar_contacto`; `value = 'FIND_CONTACT'`):
   justo después de «Por contactar». El SDR deja ahí el lead del que no consigue contacto y el equipo
   le busca uno. **Es una etapa común**: se ve en la lista para todos, SDR incluido. Sin gestión, así
   que **no sale en el atajo «Por contactar»** (`etapasDePrimerContacto`) ni en «Pendiente agendar
@@ -920,7 +912,7 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
   dice por qué. El alta (`crm_create_lead_with_client`) saltea la tarea inicial «Asesorar cliente»
   en esas etapas, y «Pendiente agendar tarea» no las cuenta.
 - **«¿Se ve en el Dashboard?» por etapa** (23/10/2026, por pedido, migración
-  `20261023164216_crm_funnel_stages_show_in_dashboard`, que **la aplica Antonio**): columna
+  `20261023164216_crm_funnel_stages_show_in_dashboard`): columna
   «Dashboard» (Sí/No) de la configuración del funnel, `crm_funnel_stages.show_in_dashboard`
   (default **false**: no aparece ninguna hasta elegirla). **Los leads de esas etapas SON los
   «Leads importantes» del Dashboard** (por pedido, el mismo día: hubo unas horas una caja aparte «Por
@@ -1074,7 +1066,7 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
   `{ [userId]: { [YYYY-MM-DD]: { contestadas?, demos? } } }`, leído a la defensiva (`lib/commits.ts`,
   `useCommits`). Guardar relee la fila antes de escribir, para no pisar al otro.
 - **Las etapas que había el 27/10/2026 están fijas** (por pedido, migración
-  `20261027131725_crm_funnel_stages_bloqueadas`, que **la aplica Antonio**): `allow_rename`,
+  `20261027131725_crm_funnel_stages_bloqueadas`): `allow_rename`,
   `allow_reorder` y `allow_delete` en false, así la configuración del funnel las muestra con candado.
   Gestión, Tareas, Dashboard y Onboarding se siguen eligiendo, y una etapa nueva nace editable.
   Sin trigger: es el front el que respeta las banderas.
@@ -1249,7 +1241,7 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
   `lib/permisos.ts`): un SDR no ve ni la columna. En la base lo corta el trigger
   `crm_leads_importante_solo_superadmin` (la RLS deja escribir a cualquiera con write sobre la cartera),
   con su caso 10 en `crm-permisos.sql`. La marca es **del equipo**: lo que marca uno lo ven todos los
-  SUPERADMIN. Migración `20261023135323_crm_leads_importante`, que **la aplica Antonio**; sin ella la
+  SUPERADMIN. Migración `20261023135323_crm_leads_importante`; sin ella la
   lista anda (lee `*`, `importante` es opcional en `CrmLead`) y marcar contesta `FALTA_MIGRACION`.
   **Un SUPERADMIN que entra a `/crm` pelado ve primero el «Dashboard»** (`ResumenCrm`; «resumen» en el código): los importantes de
   todas las carteras (vencidos arriba, descartados al final, `leadsImportantes`), **en columnas desde
@@ -1316,8 +1308,7 @@ Desde el 30/9/2026 (rama `crm-pantalla`). Diseño en
 - **«El lead queda en» muestra la etapa actual** (3/12/2026, por pedido): al lado del selector,
   chiquita, «Actual:» con la pastilla de la etapa (`CajaDeEtapa`), siempre a la vista; antes era un
   texto gris que el aviso en rojo tapaba.
-- **Leads de prueba** (5/11/2026, por pedido; migración `20261105173247_crm_leads_de_prueba`, que
-  **la aplica Antonio**): `crm_leads.solo_para` (uuid de `users`, null = normal). Con alguien puesto,
+- **Leads de prueba** (5/11/2026, por pedido; migración `20261105173247_crm_leads_de_prueba`): `crm_leads.solo_para` (uuid de `users`, null = normal). Con alguien puesto,
   el lead lo ve y lo toca solo esa persona, SUPERADMIN incluidos: policy restrictiva
   `crm_leads_solo_para` y el mismo corte en `crm_puede_lead()` y `crm_puede_cliente()`, así se van
   también sus tareas, reuniones, comentarios y su alta de /clientes (join `!inner`). Sin pantalla:
